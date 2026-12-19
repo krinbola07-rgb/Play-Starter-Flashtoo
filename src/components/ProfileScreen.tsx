@@ -2,20 +2,26 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
+  Camera,
   Check,
   ChevronRight,
   Clock,
   Eye,
   Gamepad2,
+  Image as ImageIcon,
   Inbox,
   LayoutGrid,
+  Lock,
   MessageCircle,
+  Palette,
   Pencil,
+  Play,
   RefreshCw,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
   User as UserIcon,
   UserCheck,
   UserMinus,
@@ -48,8 +54,26 @@ import {
   updateMyBio,
 } from '../firebase';
 import { MAX_BIO_LENGTH, moderateBio } from '../lib/bioModeration';
+import {
+  canUsersChat,
+  type GuestFriendEntry,
+} from '../lib/guestProfile';
+import {
+  type CustomPresence,
+  type CustomPresenceMode,
+  formatPlayTimePt,
+  getPresenceMeta,
+  getProfileAccentPreset,
+  getRecentGames,
+  getTotalPlayTimeMs,
+  MAX_STATUS_NOTE_LENGTH,
+  type PlayStatsMap,
+  PRESENCE_MODES,
+  PROFILE_ACCENTS,
+} from '../lib/playerData';
 import { playOkSound, unlockAudio } from '../lib/psAudio';
 import { formatRelativeTimePt } from '../lib/socialHelpers';
+import type { GameEntry } from '../types/ps';
 import type { ProfileNavigationIntent } from './NewsScreen';
 
 type ProfileSection = 'overview' | 'friends' | 'requests' | 'following' | 'followers' | 'add';
@@ -59,9 +83,26 @@ interface ProfileScreenProps {
   authUser: User | null;
   playerName: string;
   localAvatar: string;
+  localBanner: string;
+  customPresence: CustomPresence;
+  profileAccent: string;
+  playStats: PlayStatsMap;
+  games: GameEntry[];
   currentStatus: PlayerStatus;
   currentGame: string;
+  guestBio: string;
+  guestFriends: GuestFriendEntry[];
+  onSaveGuestBio: (bio: string) => { ok: boolean; error?: string };
+  onAddGuestFriend: (rawName: string) => { ok: boolean; msg: string };
+  onRemoveGuestFriend: (friendId: string) => void;
   onConnectEmail: () => Promise<void>;
+  onPickAvatar: () => void;
+  onRemoveAvatar: () => void;
+  onPickBanner: () => void;
+  onRemoveBanner: () => void;
+  onChangePresence: (next: CustomPresence) => void;
+  onChangeProfileAccent: (accentId: string) => void;
+  onLaunchGame: (game: GameEntry) => void;
   onClose: () => void;
   onShowToast: (msg: string) => void;
   initialIntent?: ProfileNavigationIntent | null;
@@ -90,15 +131,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   authUser,
   playerName,
   localAvatar,
+  localBanner,
+  customPresence,
+  profileAccent,
+  playStats,
+  games,
   currentStatus,
   currentGame,
+  guestBio,
+  guestFriends,
+  onSaveGuestBio,
+  onAddGuestFriend,
+  onRemoveGuestFriend,
   onConnectEmail,
+  onPickAvatar,
+  onRemoveAvatar,
+  onPickBanner,
+  onRemoveBanner,
+  onChangePresence,
+  onChangeProfileAccent,
+  onLaunchGame,
   onClose,
   onShowToast,
   initialIntent = null,
   onIntentHandled,
   profileRef,
 }) => {
+  const [noteDraft, setNoteDraft] = useState(customPresence.note);
+  const [editingLook, setEditingLook] = useState(false);
+  const [guestSection, setGuestSection] = useState<'overview' | 'friends' | 'add'>('overview');
+  const [guestEditingBio, setGuestEditingBio] = useState(false);
+  const [guestBioDraft, setGuestBioDraft] = useState(guestBio);
+  const [guestBioError, setGuestBioError] = useState('');
+  const [guestFriendInput, setGuestFriendInput] = useState('');
+  const [guestAddFeedback, setGuestAddFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    setNoteDraft(customPresence.note);
+  }, [customPresence.note]);
+
+  useEffect(() => {
+    setGuestBioDraft(guestBio);
+  }, [guestBio]);
+
   const [section, setSection] = useState<ProfileSection>('overview');
   const [loading, setLoading] = useState(false);
   const [social, setSocial] = useState<SocialSnapshot | null>(null);
@@ -224,6 +299,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setBioError('');
       setLoadError('');
       setSection('overview');
+      setGuestSection('overview');
+      setGuestEditingBio(false);
+      setGuestBioError('');
+      setGuestAddFeedback(null);
+      setGuestFriendInput('');
     }
   }, [authUser?.uid]);
 
@@ -235,9 +315,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setChatMessages([]);
       setChatDraft('');
       setEditingBio(false);
+      setGuestEditingBio(false);
       return;
     }
     setSection('overview');
+    setGuestSection('overview');
+    setGuestAddFeedback(null);
+    setGuestBioError('');
     setSearchFeedback(null);
     setSearchResult(null);
     setBioError('');
@@ -427,17 +511,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     [authUser, playerName]
   );
 
-  const handleOpenChat = useCallback((person: SocialPerson) => {
-    unlockAudio();
-    playOkSound();
-    setSelectedPerson(null);
-    setChatFriend(person);
-    setChatDraft('');
-  }, []);
+  const handleOpenChat = useCallback(
+    (person: SocialPerson) => {
+      const otherHasEmail = (person as SocialPerson & { noEmail?: boolean }).noEmail !== true;
+      const chatGate = canUsersChat(Boolean(authUser?.email), otherHasEmail);
+      if (!chatGate.allowed) {
+        onShowToast(chatGate.reason);
+        return;
+      }
+      unlockAudio();
+      playOkSound();
+      setSelectedPerson(null);
+      setChatFriend(person);
+      setChatDraft('');
+    },
+    [authUser?.email, onShowToast]
+  );
 
   const handleSendChatMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authUser || !chatFriend || sendingMsg) return;
+    const otherHasEmail = (chatFriend as SocialPerson & { noEmail?: boolean }).noEmail !== true;
+    const chatGate = canUsersChat(Boolean(authUser.email), otherHasEmail);
+    if (!chatGate.allowed) {
+      onShowToast(chatGate.reason);
+      return;
+    }
     const text = chatDraft.trim();
     if (!text) return;
     setSendingMsg(true);
@@ -683,16 +782,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </button>
           )}
 
-          {person.isFriend && (
-            <button
-              type="button"
-              className="ps4p-btn primary sm"
-              onClick={() => handleOpenChat(person)}
-            >
-              <MessageCircle className="ps4p-ico-btn" aria-hidden="true" />
-              <span>Chat</span>
-            </button>
-          )}
+          {person.isFriend && (() => {
+            const otherHasEmail = (person as SocialPerson & { noEmail?: boolean }).noEmail !== true;
+            const gate = canUsersChat(Boolean(authUser?.email), otherHasEmail);
+            return gate.allowed ? (
+              <button
+                type="button"
+                className="ps4p-btn primary sm"
+                onClick={() => handleOpenChat(person)}
+              >
+                <MessageCircle className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Chat</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ps4p-btn ghost sm ps4p-chat-locked"
+                title={gate.reason}
+                onClick={() => onShowToast(gate.reason)}
+              >
+                <Lock className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Chat bloqueado</span>
+              </button>
+            );
+          })()}
 
           <button
             type="button"
@@ -797,54 +910,368 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     );
   };
 
-  const bannerCover = (
-    <div className="ps4p-banner" aria-hidden="true">
-      <div className="ps4p-banner-beam ps4p-beam-a" />
-      <div className="ps4p-banner-beam ps4p-beam-b" />
+  const accentPreset = getProfileAccentPreset(profileAccent);
+  const profileStyle = {
+    '--prof-ac': accentPreset.color,
+    '--prof-ac-rgb': accentPreset.rgb,
+  } as React.CSSProperties;
+
+  const presenceMeta = getPresenceMeta(customPresence.mode);
+  const recentGames = getRecentGames(playStats, 6);
+  const totalPlayMs = getTotalPlayTimeMs(playStats);
+  const gameById = new Map(games.map((g) => [g.id, g]));
+
+  const bannerBg = (
+    <div
+      className={`ps4p-banner${localBanner ? ' has-img' : ''}`}
+      style={
+        localBanner ? { backgroundImage: `url("${localBanner}")` } : undefined
+      }
+      aria-label={localBanner ? 'Banner do perfil' : undefined}
+    >
       <div className="ps4p-banner-scrim" />
     </div>
   );
 
-  // Guest state (no email copy or email displays in Profile)
-  if (!authUser) {
-    return (
-      <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'}>
-        <div className="ps4p-scroll">
-          {bannerCover}
+  const renderBannerActions = () => (
+    <div className="ps4p-topbar-actions">
+      <button type="button" className="ps4p-btn ghost sm" onClick={onPickBanner}>
+        <ImageIcon className="ps4p-ico-sm" aria-hidden="true" />
+        <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
+      </button>
+      {localBanner && (
+        <button
+          type="button"
+          className="ps4p-icon-btn sm danger"
+          aria-label="Remover banner"
+          title="Remover banner"
+          onClick={onRemoveBanner}
+        >
+          <Trash2 aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 
-          <div className="ps4p-topbar">
-            <button type="button" className="ps4p-back" onClick={onClose}>
-              <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
-              <span>Voltar</span>
+  const renderCustomizationBlock = () => (
+    <section className="ps4p-section ps4p-custom-box">
+      <div className="ps4p-sec-head">
+        <h2 className="ps4p-sec-title">Status e Aparência</h2>
+        <button
+          type="button"
+          className="ps4p-link-btn"
+          onClick={() => setEditingLook((v) => !v)}
+        >
+          {editingLook ? 'Fechar' : 'Personalizar'}
+        </button>
+      </div>
+
+      <div className="ps4p-presence-row" role="radiogroup" aria-label="Status personalizado">
+        {PRESENCE_MODES.map((p) => {
+          const active = customPresence.mode === p.mode;
+          return (
+            <button
+              key={p.mode}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`ps4p-presence-opt${active ? ' on' : ''}`}
+              onClick={() => {
+                onChangePresence({ mode: p.mode as CustomPresenceMode, note: noteDraft.trim() });
+              }}
+            >
+              <i className="ps4p-dot" style={{ background: p.color }} aria-hidden="true" />
+              <span>{p.label}</span>
             </button>
-            <span className="ps4p-screen-label">Perfil</span>
+          );
+        })}
+      </div>
+
+      <form
+        className="ps4p-note-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onChangePresence({ mode: customPresence.mode, note: noteDraft.trim() });
+        }}
+      >
+        <input
+          type="text"
+          className="ps4p-input sm"
+          maxLength={MAX_STATUS_NOTE_LENGTH}
+          placeholder="Frase curta de status (ex.: Jogando clássicos hoje)"
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+        />
+        <button type="submit" className="ps4p-btn ghost sm">
+          <Check className="ps4p-ico-btn" aria-hidden="true" />
+          <span>Salvar</span>
+        </button>
+      </form>
+
+      {editingLook && (
+        <div className="ps4p-look-panel">
+          <div className="ps4p-look-row">
+            <span className="ps4p-look-label">
+              <Palette className="ps4p-ico-sm" aria-hidden="true" />
+              Cor de destaque do perfil
+            </span>
+            <div className="ps4p-swatches" role="radiogroup" aria-label="Cor de destaque do perfil">
+              {PROFILE_ACCENTS.map((sw) => (
+                <button
+                  key={sw.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={profileAccent === sw.id}
+                  aria-label={sw.label}
+                  title={sw.label}
+                  className={`ps4p-swatch${profileAccent === sw.id ? ' on' : ''}`}
+                  style={{ '--sw': sw.color } as React.CSSProperties}
+                  onClick={() => onChangeProfileAccent(sw.id)}
+                />
+              ))}
+            </div>
           </div>
 
-          <div className="ps4p-hero">
-            <div className="ps4p-avatar ps4p-avatar-guest">
-              <Users className="ps4p-avatar-icon" aria-hidden="true" />
+          <div className="ps4p-look-actions">
+            <button type="button" className="ps4p-btn ghost sm" onClick={onPickBanner}>
+              <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
+              <span>{localBanner ? 'Trocar banner' : 'Escolher banner'}</span>
+            </button>
+            <button type="button" className="ps4p-btn ghost sm" onClick={onPickAvatar}>
+              <Camera className="ps4p-ico-btn" aria-hidden="true" />
+              <span>{localAvatar ? 'Trocar foto' : 'Escolher foto'}</span>
+            </button>
+            {localAvatar && (
+              <button type="button" className="ps4p-btn ghost sm danger" onClick={onRemoveAvatar}>
+                <Trash2 className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Remover foto</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
+  const renderRecentGamesSection = () => (
+    <section className="ps4p-section">
+      <div className="ps4p-sec-head">
+        <h2 className="ps4p-sec-title">Jogados recentemente</h2>
+        {totalPlayMs > 0 && (
+          <span className="ps4p-mod-note">
+            <Clock className="ps4p-ico-sm" aria-hidden="true" />
+            Total: {formatPlayTimePt(totalPlayMs)}
+          </span>
+        )}
+      </div>
+
+      {recentGames.length === 0 ? (
+        <p className="ps4p-empty">
+          Você ainda não jogou nenhum jogo nesta conta. Abra um jogo na tela inicial ou na Biblioteca para contar seu tempo.
+        </p>
+      ) : (
+        <div className="ps4p-recent-list">
+          {recentGames.map((entry) => {
+            const liveGameEntry = gameById.get(entry.gameId);
+            const cover = liveGameEntry?.cover || entry.cover || '';
+            return (
+              <div key={entry.gameId} className="ps4p-recent-row">
+                <div
+                  className="ps4p-recent-cover"
+                  style={
+                    cover
+                      ? { background: `url("${cover}") center/cover` }
+                      : undefined
+                  }
+                >
+                  {!cover && <span>{(entry.name || 'P')[0].toUpperCase()}</span>}
+                </div>
+                <div className="ps4p-recent-info">
+                  <strong>{liveGameEntry?.name || entry.name}</strong>
+                  <span>
+                    {formatPlayTimePt(entry.totalMs)} · {entry.sessions}{' '}
+                    {entry.sessions === 1 ? 'partida' : 'partidas'} ·{' '}
+                    {formatRelativeTimePt(entry.lastPlayedAt)}
+                  </span>
+                </div>
+                {liveGameEntry && (
+                  <button
+                    type="button"
+                    className="ps4p-btn ghost sm"
+                    onClick={() => onLaunchGame(liveGameEntry)}
+                  >
+                    <Play className="ps4p-ico-sm" aria-hidden="true" fill="currentColor" />
+                    <span>Jogar</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
+  // Guest state (no email copy or email displays in Profile)
+  if (!authUser) {
+    const guestBioCheck = moderateBio(guestBioDraft);
+    const guestChatGate = canUsersChat(false, false);
+
+    const handleGuestBioSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      const res = onSaveGuestBio(guestBioDraft);
+      if (!res.ok) {
+        setGuestBioError(res.error || 'Não foi possível salvar a biografia.');
+        return;
+      }
+      setGuestBioError('');
+      setGuestEditingBio(false);
+    };
+
+    const handleGuestAddSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      const res = onAddGuestFriend(guestFriendInput);
+      setGuestAddFeedback(res);
+      if (res.ok) {
+        setGuestFriendInput('');
+      }
+    };
+
+    const renderGuestFriendRow = (friend: GuestFriendEntry) => (
+      <div key={friend.id} className="ps4p-row">
+        <div className="ps4p-row-main">
+          <div className="ps4p-row-av">
+            <span>{(friend.name || 'P')[0].toUpperCase()}</span>
+          </div>
+          <div className="ps4p-row-info">
+            <div className="ps4p-row-title">
+              <strong>{friend.name}</strong>
+              <span className="ps4p-rel is-friend">
+                <UserCheck className="ps4p-ico-sm" aria-hidden="true" />
+                Amigo
+              </span>
+            </div>
+            <div className="ps4p-row-meta">
+              <span className="ps4p-status st-offline">
+                <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                <span>Sem e-mail · mensagens bloqueadas dos dois lados</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="ps4p-row-actions">
+          <button
+            type="button"
+            className="ps4p-btn ghost sm ps4p-chat-locked"
+            title={guestChatGate.reason}
+            onClick={() => onShowToast(guestChatGate.reason)}
+          >
+            <Lock className="ps4p-ico-btn" aria-hidden="true" />
+            <span>Chat bloqueado</span>
+          </button>
+          <button
+            type="button"
+            className="ps4p-btn ghost sm danger"
+            onClick={() => onRemoveGuestFriend(friend.id)}
+          >
+            <UserMinus className="ps4p-ico-btn" aria-hidden="true" />
+            <span>Remover</span>
+          </button>
+        </div>
+      </div>
+    );
+
+    return (
+      <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'} style={profileStyle}>
+        <div className="ps4p-scroll">
+          <header className="ps4p-header">
+            {bannerBg}
+
+            <div className="ps4p-topbar">
+              <button type="button" className="ps4p-back" onClick={onClose}>
+                <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Voltar</span>
+              </button>
+              <div className="ps4p-topbar-right">
+                {renderBannerActions()}
+                <span className="ps4p-screen-label">Perfil</span>
+              </div>
             </div>
 
+            <div className="ps4p-hero">
+              <div className="ps4p-avatar-wrap">
+                <div
+                  className="ps4p-avatar ps4p-avatar-guest"
+                  style={
+                    localAvatar ? { background: `url("${localAvatar}") center/cover` } : undefined
+                  }
+                >
+                  {!localAvatar && <Users className="ps4p-avatar-icon" aria-hidden="true" />}
+                </div>
+                <button
+                  type="button"
+                  className="ps4p-av-edit"
+                  aria-label="Escolher foto de perfil"
+                  title="Escolher foto de perfil"
+                  onClick={onPickAvatar}
+                >
+                  <Camera aria-hidden="true" />
+                  <span>Foto</span>
+                </button>
+              </div>
+
             <div className="ps4p-identity">
-              <h1>Convidado</h1>
+              <h1>{playerName || 'Convidado'}</h1>
               <div className="ps4p-meta-line">
-                <span className="ps4p-status st-offline">
-                  <i className="ps4p-dot" aria-hidden="true" />
-                  <span>Perfil online desconectado</span>
+                <span className="ps4p-status">
+                  <i
+                    className="ps4p-dot"
+                    style={{ background: presenceMeta.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{presenceMeta.label} · Perfil sem e-mail</span>
                 </span>
               </div>
+              {customPresence.note && (
+                <p className="ps4p-status-note">{customPresence.note}</p>
+              )}
               <div className="ps4p-counts">
-                <span><b>0</b> Amigos</span>
+                <button
+                  type="button"
+                  className="ps4p-count-btn"
+                  onClick={() => setGuestSection('friends')}
+                >
+                  <b>{guestFriends.length}</b> Amigos
+                </button>
                 <span className="ps4p-sep" aria-hidden="true">·</span>
-                <span><b>0</b> Pedidos</span>
+                <span><b>{recentGames.length}</b> Recentes</span>
                 <span className="ps4p-sep" aria-hidden="true">·</span>
-                <span><b>0</b> Seguindo</span>
-                <span className="ps4p-sep" aria-hidden="true">·</span>
-                <span><b>0</b> Seguidores</span>
+                <span><b>{formatPlayTimePt(totalPlayMs)}</b> Jogados</span>
               </div>
             </div>
 
             <div className="ps4p-hero-actions">
+              <button
+                type="button"
+                className="ps4p-btn ghost"
+                onClick={() => setEditingLook((v) => !v)}
+              >
+                <Palette className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Aparência</span>
+              </button>
+              <button
+                type="button"
+                className="ps4p-btn ghost"
+                onClick={() => {
+                  setGuestBioDraft(guestBio);
+                  setGuestBioError('');
+                  setGuestSection('overview');
+                  setGuestEditingBio(true);
+                }}
+              >
+                <Pencil className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Editar bio</span>
+              </button>
               <button
                 type="button"
                 className="ps4p-btn primary"
@@ -855,82 +1282,232 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <span>{connectingAccount ? 'Conectando...' : 'Conectar conta'}</span>
               </button>
             </div>
-          </div>
+            </div>
+          </header>
 
           <div className="ps4p-body">
             <nav className="ps4p-rail" aria-label="Seções do perfil">
-              <button type="button" className="ps4p-rail-item on">
+              <button
+                type="button"
+                className={`ps4p-rail-item${guestSection === 'overview' ? ' on' : ''}`}
+                onClick={() => setGuestSection('overview')}
+              >
                 <span className="ps4p-rail-label">
                   <LayoutGrid className="ps4p-ico-sm" aria-hidden="true" />
                   <span>Visão Geral</span>
                 </span>
               </button>
-              <button type="button" className="ps4p-rail-item" onClick={handleConnectClick}>
+              <button
+                type="button"
+                className={`ps4p-rail-item${guestSection === 'friends' ? ' on' : ''}`}
+                onClick={() => setGuestSection('friends')}
+              >
                 <span className="ps4p-rail-label">
                   <Users className="ps4p-ico-sm" aria-hidden="true" />
                   <span>Amigos</span>
                 </span>
-                <b className="ps4p-rail-num">0</b>
+                <b className="ps4p-rail-num">{guestFriends.length}</b>
               </button>
-              <button type="button" className="ps4p-rail-item" onClick={handleConnectClick}>
+              <button
+                type="button"
+                className={`ps4p-rail-item${guestSection === 'add' ? ' on' : ''}`}
+                onClick={() => setGuestSection('add')}
+              >
                 <span className="ps4p-rail-label">
-                  <Inbox className="ps4p-ico-sm" aria-hidden="true" />
-                  <span>Pedidos</span>
+                  <UserPlus className="ps4p-ico-sm" aria-hidden="true" />
+                  <span>Adicionar Amigo</span>
                 </span>
-                <b className="ps4p-rail-num">0</b>
-              </button>
-              <button type="button" className="ps4p-rail-item" onClick={handleConnectClick}>
-                <span className="ps4p-rail-label">
-                  <UserCheck className="ps4p-ico-sm" aria-hidden="true" />
-                  <span>Seguindo</span>
-                </span>
-                <b className="ps4p-rail-num">0</b>
-              </button>
-              <button type="button" className="ps4p-rail-item" onClick={handleConnectClick}>
-                <span className="ps4p-rail-label">
-                  <Sparkles className="ps4p-ico-sm" aria-hidden="true" />
-                  <span>Seguidores</span>
-                </span>
-                <b className="ps4p-rail-num">0</b>
               </button>
             </nav>
 
-            <main className="ps4p-content">
-              <section className="ps4p-section">
-                <h2 className="ps4p-sec-title">Conecte sua conta para ativar o Perfil</h2>
-                <p className="ps4p-lead">
-                  Entre na sua conta para criar seu perfil público, adicionar amigos pelo nome,
-                  enviar e aceitar pedidos de amizade, ver o jogo atual de cada jogador e editar sua
-                  biografia moderada.
-                </p>
-              </section>
+            <main key={guestSection} className="ps4p-content ps4p-content-anim">
+              {guestSection === 'overview' && (
+                <>
+                  <section className="ps4p-section">
+                    <div className="ps4p-sec-head">
+                      <h2 className="ps4p-sec-title">Sobre mim</h2>
+                      <span className="ps4p-mod-note">
+                        <ShieldCheck className="ps4p-ico-sm" aria-hidden="true" />
+                        Moderação ativa
+                      </span>
+                    </div>
 
-              <section className="ps4p-section">
-                <div className="ps4p-feature-list">
-                  <div className="ps4p-feature-row">
-                    <Search className="ps4p-ico-sec" aria-hidden="true" />
-                    <div>
-                      <strong>Amigos pelo nome</strong>
-                      <p>Encontre jogadores digitando apenas o nome da conta — nenhum e-mail aparece no perfil.</p>
-                    </div>
-                  </div>
-                  <div className="ps4p-feature-row">
-                    <Inbox className="ps4p-ico-sec" aria-hidden="true" />
-                    <div>
-                      <strong>Pedidos de amizade</strong>
-                      <p>Envie convites e escolha aceitar, recusar ou cancelar pedidos direto na aba Pedidos.</p>
-                    </div>
-                  </div>
-                  <div className="ps4p-feature-row">
-                    <ShieldCheck className="ps4p-ico-sec" aria-hidden="true" />
-                    <div>
-                      <strong>Biografia moderada</strong>
-                      <p>Filtro automático contra links, contatos externos e linguagem imprópria.</p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+                    {guestEditingBio ? (
+                      <form className="ps4p-bio-form" onSubmit={handleGuestBioSubmit}>
+                        <textarea
+                          className="ps4p-textarea"
+                          maxLength={MAX_BIO_LENGTH}
+                          rows={3}
+                          placeholder="Escreva sobre você ou quais jogos você mais curte..."
+                          value={guestBioDraft}
+                          onChange={(e) => {
+                            setGuestBioDraft(e.target.value);
+                            setGuestBioError('');
+                          }}
+                        />
+                        <div className="ps4p-bio-meta">
+                          <span className="ps4p-char-count">
+                            {guestBioDraft.trim().length}/{MAX_BIO_LENGTH}
+                          </span>
+                          {!guestBioCheck.allowed && (
+                            <span className="ps4p-err-text">{guestBioCheck.reason}</span>
+                          )}
+                          {guestBioError && guestBioCheck.allowed && (
+                            <span className="ps4p-err-text">{guestBioError}</span>
+                          )}
+                        </div>
+                        <div className="ps4p-bio-actions">
+                          <button
+                            type="submit"
+                            className="ps4p-btn primary sm"
+                            disabled={!guestBioCheck.allowed}
+                          >
+                            <Check className="ps4p-ico-btn" aria-hidden="true" />
+                            <span>Salvar biografia</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ps4p-btn ghost sm"
+                            onClick={() => {
+                              setGuestEditingBio(false);
+                              setGuestBioDraft(guestBio);
+                              setGuestBioError('');
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <p className={`ps4p-bio-text${guestBio ? '' : ' muted'}`}>
+                        {guestBio ||
+                          'Nenhuma biografia escrita ainda. Clique em "Editar bio" para adicionar a sua.'}
+                      </p>
+                    )}
+                  </section>
 
+                  {renderCustomizationBlock()}
+                  {renderRecentGamesSection()}
+
+                  <section className="ps4p-section">
+                    <div className="ps4p-sec-head">
+                      <h2 className="ps4p-sec-title">Amigos ({guestFriends.length})</h2>
+                      <button
+                        type="button"
+                        className="ps4p-link-btn"
+                        onClick={() => setGuestSection('add')}
+                      >
+                        + Adicionar amigo
+                      </button>
+                    </div>
+
+                    {guestFriends.length === 0 ? (
+                      <p className="ps4p-empty">
+                        Você ainda não adicionou nenhum amigo. Use &ldquo;Adicionar Amigo&rdquo;
+                        para adicionar pelo nome mesmo sem e-mail.
+                      </p>
+                    ) : (
+                      <div className="ps4p-list">
+                        {guestFriends.slice(0, 4).map(renderGuestFriendRow)}
+                      </div>
+                    )}
+
+                    <p className="ps4p-lock-note">
+                      <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                      <span>
+                        Perfis sem e-mail podem personalizar tudo e adicionar amigos, mas ninguém
+                        pode enviar nem receber mensagens no chat.
+                      </span>
+                    </p>
+                  </section>
+                </>
+              )}
+
+              {guestSection === 'friends' && (
+                <section className="ps4p-section">
+                  <div className="ps4p-sec-head">
+                    <h2 className="ps4p-sec-title">Amigos ({guestFriends.length})</h2>
+                    <button
+                      type="button"
+                      className="ps4p-link-btn"
+                      onClick={() => setGuestSection('add')}
+                    >
+                      + Adicionar amigo
+                    </button>
+                  </div>
+
+                  {guestFriends.length === 0 ? (
+                    <p className="ps4p-empty">
+                      Sua lista de amigos está vazia. Clique em &ldquo;Adicionar Amigo&rdquo; para
+                      colocar alguém pelo nome.
+                    </p>
+                  ) : (
+                    <div className="ps4p-list">{guestFriends.map(renderGuestFriendRow)}</div>
+                  )}
+
+                  <p className="ps4p-lock-note">
+                    <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                    <span>
+                      Chat bloqueado nos dois lados: nem você nem a outra pessoa conseguem mandar
+                      mensagem sem e-mail conectado.
+                    </span>
+                  </p>
+                </section>
+              )}
+
+              {guestSection === 'add' && (
+                <section className="ps4p-section">
+                  <div className="ps4p-sec-head">
+                    <h2 className="ps4p-sec-title">Adicionar amigo pelo nome</h2>
+                  </div>
+                  <p className="ps4p-lead">
+                    Sem e-mail você pode personalizar todo o perfil e adicionar amigos pelo nome
+                    aqui. A única função bloqueada é o chat: nem você nem a outra pessoa podem
+                    trocar mensagens.
+                  </p>
+
+                  <form className="ps4p-add-form" onSubmit={handleGuestAddSubmit}>
+                    <label htmlFor="guest-friend-name" className="ps4p-field-label">
+                      Nome do amigo
+                    </label>
+                    <div className="ps4p-add-row">
+                      <input
+                        id="guest-friend-name"
+                        type="text"
+                        className="ps4p-input"
+                        placeholder="Ex.: LucasPS"
+                        maxLength={32}
+                        value={guestFriendInput}
+                        onChange={(e) => {
+                          setGuestFriendInput(e.target.value);
+                          if (guestAddFeedback) setGuestAddFeedback(null);
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="ps4p-btn primary"
+                        disabled={!guestFriendInput.trim()}
+                      >
+                        <UserPlus className="ps4p-ico-btn" aria-hidden="true" />
+                        <span>Adicionar</span>
+                      </button>
+                    </div>
+                    {guestAddFeedback && (
+                      <p className={`ps4p-feedback ${guestAddFeedback.ok ? 'ok' : 'err'}`}>
+                        {guestAddFeedback.msg}
+                      </p>
+                    )}
+                  </form>
+
+                  <p className="ps4p-lock-note">
+                    <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                    <span>
+                      Amigos adicionados sem e-mail ficam salvos neste aparelho. Conecte uma conta
+                      de e-mail quando quiser sincronizar online e liberar o chat.
+                    </span>
+                  </p>
+                </section>
+              )}
             </main>
           </div>
         </div>
@@ -938,15 +1515,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     );
   }
 
-  // Real-time 1-to-1 Friend Chat screen (PS4 dynamic glassy aesthetic)
+  // Real-time 1-to-1 Friend Chat screen (authentic PS4 Messages style)
   if (chatFriend) {
     const quickStarters = ['E aí! Bora jogar?', 'Qual jogo tu tá jogando?', 'GG!'];
     return (
       <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'}>
-        <div className="ps-ambient" aria-hidden="true">
-          <i className="ps-beam ps-beam-1" />
-          <i className="ps-beam ps-beam-2" />
-        </div>
         <div className="ps4p-chat-shell">
           <header className="ps4p-chat-head">
             <button
@@ -1018,7 +1591,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       className="ps4p-starter-chip"
                       onClick={() => setChatDraft(txt)}
                     >
-                      <Sparkles className="ps4p-ico-sm" aria-hidden="true" />
                       <span>{txt}</span>
                     </button>
                   ))}
@@ -1097,23 +1669,24 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     return (
       <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'}>
         <div className="ps4p-scroll">
-          {bannerCover}
+          <header className="ps4p-header">
+            {bannerBg}
 
-          <div className="ps4p-topbar">
-            <button
-              type="button"
-              className="ps4p-back"
-              onClick={() => setSelectedPerson(null)}
-            >
-              <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
-              <span>Voltar para lista</span>
-            </button>
-            <span className="ps4p-screen-label">
-              {selectedPerson.isFriend ? 'Perfil de Amigo' : 'Perfil'}
-            </span>
-          </div>
+            <div className="ps4p-topbar">
+              <button
+                type="button"
+                className="ps4p-back"
+                onClick={() => setSelectedPerson(null)}
+              >
+                <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Voltar para lista</span>
+              </button>
+              <span className="ps4p-screen-label">
+                {selectedPerson.isFriend ? 'Perfil de Amigo' : 'Perfil'}
+              </span>
+            </div>
 
-          <div className="ps4p-hero">
+            <div className="ps4p-hero">
             <div
               className="ps4p-avatar"
               style={
@@ -1156,14 +1729,31 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <div className="ps4p-hero-actions">
               {selectedPerson.isFriend ? (
                 <>
-                  <button
-                    type="button"
-                    className="ps4p-btn primary"
-                    onClick={() => handleOpenChat(selectedPerson)}
-                  >
-                    <MessageCircle className="ps4p-ico-btn" aria-hidden="true" />
-                    <span>Conversar</span>
-                  </button>
+                  {(() => {
+                    const otherHasEmail =
+                      (selectedPerson as SocialPerson & { noEmail?: boolean }).noEmail !== true;
+                    const gate = canUsersChat(Boolean(authUser?.email), otherHasEmail);
+                    return gate.allowed ? (
+                      <button
+                        type="button"
+                        className="ps4p-btn primary"
+                        onClick={() => handleOpenChat(selectedPerson)}
+                      >
+                        <MessageCircle className="ps4p-ico-btn" aria-hidden="true" />
+                        <span>Conversar</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ps4p-btn ghost ps4p-chat-locked"
+                        title={gate.reason}
+                        onClick={() => onShowToast(gate.reason)}
+                      >
+                        <Lock className="ps4p-ico-btn" aria-hidden="true" />
+                        <span>Chat bloqueado</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     className="ps4p-btn ghost"
@@ -1240,7 +1830,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </span>
               </button>
             </div>
-          </div>
+            </div>
+          </header>
 
           <div className="ps4p-body">
             <nav className="ps4p-rail" aria-label="Informações do jogador">
@@ -1313,39 +1904,68 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       : 'Você ainda não tem seguidores.';
 
   return (
-    <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'}>
+    <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'} style={profileStyle}>
       <div className="ps4p-scroll">
-        {bannerCover}
+        <header className="ps4p-header">
+          {bannerBg}
 
-        <div className="ps4p-topbar">
-          <button type="button" className="ps4p-back" onClick={onClose}>
-            <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
-            <span>Voltar</span>
-          </button>
-          <span className="ps4p-screen-label">Perfil</span>
-        </div>
-
-        <div className="ps4p-hero">
-          <div
-            className="ps4p-avatar"
-            style={
-              myAvatarUrl ? { background: `url("${myAvatarUrl}") center/cover` } : undefined
-            }
-          >
-            {!myAvatarUrl && <span>{myName[0].toUpperCase()}</span>}
+          <div className="ps4p-topbar">
+            <button type="button" className="ps4p-back" onClick={onClose}>
+              <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
+              <span>Voltar</span>
+            </button>
+            <div className="ps4p-topbar-right">
+              {renderBannerActions()}
+              <span className="ps4p-screen-label">Perfil</span>
+            </div>
           </div>
+
+          <div className="ps4p-hero">
+            <div className="ps4p-avatar-wrap">
+              <div
+                className="ps4p-avatar"
+                style={
+                  myAvatarUrl ? { background: `url("${myAvatarUrl}") center/cover` } : undefined
+                }
+              >
+                {!myAvatarUrl && <span>{myName[0].toUpperCase()}</span>}
+              </div>
+              <button
+                type="button"
+                className="ps4p-av-edit"
+                aria-label="Trocar foto de perfil"
+                title="Trocar foto de perfil"
+                onClick={onPickAvatar}
+              >
+                <Camera aria-hidden="true" />
+                <span>Foto</span>
+              </button>
+            </div>
 
           <div className="ps4p-identity">
             <h1>{myName}</h1>
             <div className="ps4p-meta-line">
               <span className={`ps4p-status st-${liveStatus}`}>
-                <i className="ps4p-dot" aria-hidden="true" />
+                <i
+                  className="ps4p-dot"
+                  style={
+                    liveStatus === 'playing' ? undefined : { background: presenceMeta.color }
+                  }
+                  aria-hidden="true"
+                />
                 {liveStatus === 'playing' && (
                   <Gamepad2 className="ps4p-ico-sm" aria-hidden="true" />
                 )}
-                <span>{statusLabel(liveStatus, liveGame)}</span>
+                <span>
+                  {liveStatus === 'playing'
+                    ? statusLabel(liveStatus, liveGame)
+                    : presenceMeta.label}
+                </span>
               </span>
             </div>
+            {customPresence.note && (
+              <p className="ps4p-status-note">{customPresence.note}</p>
+            )}
             <div className="ps4p-counts">
               <button
                 type="button"
@@ -1385,6 +2005,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               className="ps4p-btn ghost"
+              onClick={() => setEditingLook((v) => !v)}
+            >
+              <Palette className="ps4p-ico-btn" aria-hidden="true" />
+              <span>Aparência</span>
+            </button>
+            <button
+              type="button"
+              className="ps4p-btn ghost"
               onClick={startEditingBio}
             >
               <Pencil className="ps4p-ico-btn" aria-hidden="true" />
@@ -1401,7 +2029,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <RefreshCw className={loading ? 'ps4p-spin' : ''} aria-hidden="true" />
             </button>
           </div>
-        </div>
+          </div>
+        </header>
 
         <div className="ps4p-body">
           <nav className="ps4p-rail" aria-label="Menu do perfil">
@@ -1544,6 +2173,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   )}
                 </section>
 
+                {renderCustomizationBlock()}
+                {renderRecentGamesSection()}
+
                 <section className="ps4p-section">
                   <div className="ps4p-sec-head">
                     <h2 className="ps4p-sec-title">Agora</h2>
@@ -1552,12 +2184,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <Gamepad2 className="ps4p-ico-sec" aria-hidden="true" />
                     <div>
                       <strong className={`st-${liveStatus}`}>
-                        {statusLabel(liveStatus, liveGame)}
+                        {liveStatus === 'playing'
+                          ? statusLabel(liveStatus, liveGame)
+                          : presenceMeta.label}
                       </strong>
                       <p>
                         {liveStatus === 'playing' && liveGame
                           ? `Seus amigos e seguidores veem que você está jogando ${liveGame}.`
-                          : 'Visível para seus amigos e seguidores em tempo real.'}
+                          : customPresence.note || presenceMeta.desc}
                       </p>
                     </div>
                   </div>

@@ -2,9 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AboutScreen } from './components/AboutScreen';
 import { GameLaunch } from './components/GameLaunch';
+import { type CropTargetKind, ImageCropModal } from './components/ImageCropModal';
 import { IntroScreen } from './components/IntroScreen';
+import { LibraryScreen } from './components/LibraryScreen';
 import { NewsScreen, type ProfileNavigationIntent } from './components/NewsScreen';
 import { ProfileScreen } from './components/ProfileScreen';
+import {
+  type PsBannerItem,
+  type PsBannerKind,
+  PsNotificationBanner,
+} from './components/PsNotificationBanner';
 import { QuickMenu } from './components/QuickMenu';
 import { SettingsPanel } from './components/SettingsPanel';
 import { getRectFromElement, TileRow } from './components/TileRow';
@@ -14,6 +21,7 @@ import { WaveCanvas } from './components/WaveCanvas';
 import { WebBrowser } from './components/WebBrowser';
 import {
   fetchUnreadNotificationCountForUid,
+  formatAuthErrorMessage,
   getConnectedSessionUids,
   loadUserProfile,
   type PlayerStatus,
@@ -39,6 +47,33 @@ import {
   type SavedAccountSlot,
   upsertSavedAccount,
 } from './lib/accountStorage';
+import { moderateBio } from './lib/bioModeration';
+import {
+  addGuestFriendByName,
+  type GuestFriendEntry,
+  loadGuestBio,
+  loadGuestFriends,
+  removeGuestFriend,
+  saveGuestBio,
+} from './lib/guestProfile';
+import { detectEmulatorCore, getFileExtension } from './lib/emulatorCores';
+import {
+  type CustomPresence,
+  getPresenceMeta,
+  getProfileAccentPreset,
+  loadCustomPresence,
+  loadFavorites,
+  loadPlayStats,
+  loadProfileAccent,
+  type PlayStatsMap,
+  PROFILE_ACCENTS,
+  recordPlaySession,
+  saveCustomPresence,
+  saveFavorites,
+  saveProfileAccent,
+  sortGamesWithFavorites,
+  toggleFavoriteId,
+} from './lib/playerData';
 import { maskEmail } from './lib/maskEmail';
 import {
   formatBadgeCount,
@@ -47,6 +82,7 @@ import {
 } from './lib/socialHelpers';
 import {
   configureAudio,
+  configureMusic,
   playBackSound,
   playErrorSound,
   playExitGameSound,
@@ -57,6 +93,8 @@ import {
   playOkSound,
   playStartGameSound,
   playTickSound,
+  setMusicDuckMode,
+  setMusicTabHidden,
   unlockAudio,
 } from './lib/psAudio';
 import {
@@ -184,6 +222,27 @@ export default function App() {
   const [avatar, setAvatar] = useState<string>(() =>
     loadScopedAsset(localStorage, 'ps_avatar', getStorageScope(null))
   );
+  const [banner, setBanner] = useState<string>(() =>
+    loadScopedAsset(localStorage, 'ps_banner', getStorageScope(null))
+  );
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
+    loadFavorites(localStorage, getStorageScope(null))
+  );
+  const [playStats, setPlayStats] = useState<PlayStatsMap>(() =>
+    loadPlayStats(localStorage, getStorageScope(null))
+  );
+  const [customPresence, setCustomPresence] = useState<CustomPresence>(() =>
+    loadCustomPresence(localStorage, getStorageScope(null))
+  );
+  const [profileAccent, setProfileAccent] = useState<string>(() =>
+    loadProfileAccent(localStorage, getStorageScope(null))
+  );
+  const [guestBio, setGuestBio] = useState<string>(() =>
+    loadGuestBio(localStorage, getStorageScope(null))
+  );
+  const [guestFriends, setGuestFriends] = useState<GuestFriendEntry[]>(() =>
+    loadGuestFriends(localStorage, getStorageScope(null))
+  );
   const [photoTint, setPhotoTint] = useState<[string, string] | null>(null);
 
   const [savedAccounts, setSavedAccounts] = useState<SavedAccountSlot[]>(() =>
@@ -223,12 +282,25 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [profileIntent, setProfileIntent] = useState<ProfileNavigationIntent | null>(null);
   const intentNonceRef = useRef(0);
   const [panelIdx, setPanelIdx] = useState(0);
   const [editing, setEditing] = useState(false);
+
+  const [cropState, setCropState] = useState<{ open: boolean; kind: CropTargetKind; src: string }>({
+    open: false,
+    kind: 'avatar',
+    src: '',
+  });
+
+  const [psBanner, setPsBanner] = useState<PsBannerItem | null>(null);
+  const [psBannerVisible, setPsBannerVisible] = useState(false);
+  const psBannerTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifHydratedUidRef = useRef<string | null>(null);
 
   const [webOpen, setWebOpen] = useState(false);
   const [webResetToken, setWebResetToken] = useState(0);
@@ -239,6 +311,10 @@ export default function App() {
   const [launchingGame, setLaunchingGame] = useState<TileItem | null>(null);
   const [launchProgressReady, setLaunchProgressReady] = useState(false);
   const [launchEmptyNotice, setLaunchEmptyNotice] = useState(false);
+  const playStartRef = useRef<{ gameId: string; name: string; cover?: string; startedAt: number } | null>(
+    null
+  );
+  const localRomUrlRef = useRef<string | null>(null);
 
   const artRefs = useRef<Array<HTMLDivElement | null>>([]);
   const appRectRef = useRef<RectBox | null>(null);
@@ -248,10 +324,12 @@ export default function App() {
   const aboutRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
   const newsRef = useRef<HTMLDivElement | null>(null);
+  const libraryRef = useRef<HTMLDivElement | null>(null);
   const webRef = useRef<HTMLDivElement | null>(null);
   const launchRef = useRef<HTMLDivElement | null>(null);
   const fphotoRef = useRef<HTMLInputElement | null>(null);
   const favatarRef = useRef<HTMLInputElement | null>(null);
+  const fbannerRef = useRef<HTMLInputElement | null>(null);
 
   const setMode = useCallback((m: AppMode) => {
     setModeState(m);
@@ -288,7 +366,38 @@ export default function App() {
     setSettings(nextSettings);
     setPhoto(loadScopedAsset(localStorage, 'ps_photo', scope));
     setAvatar(loadScopedAsset(localStorage, 'ps_avatar', scope));
+    setBanner(loadScopedAsset(localStorage, 'ps_banner', scope));
+    setFavoriteIds(loadFavorites(localStorage, scope));
+    setPlayStats(loadPlayStats(localStorage, scope));
+    setCustomPresence(loadCustomPresence(localStorage, scope));
+    setProfileAccent(loadProfileAccent(localStorage, scope));
+    setGuestBio(loadGuestBio(localStorage, scope));
+    setGuestFriends(loadGuestFriends(localStorage, scope));
     setPhotoTint(null);
+  }, []);
+
+  const showPsBanner = useCallback(
+    (item: Omit<PsBannerItem, 'id'>, options?: { silent?: boolean; durationMs?: number }) => {
+      if (customPresence.mode === 'dnd' && item.kind !== 'favorite' && item.kind !== 'info') {
+        return;
+      }
+      setPsBanner({ ...item, id: `${Date.now()}_${Math.random()}` });
+      setPsBannerVisible(true);
+      clearTimeout(psBannerTimerRef.current);
+      psBannerTimerRef.current = setTimeout(
+        () => setPsBannerVisible(false),
+        options?.durationMs ?? 4200
+      );
+      if (!options?.silent) {
+        playNotifySound();
+      }
+    },
+    [customPresence.mode]
+  );
+
+  const dismissPsBanner = useCallback(() => {
+    clearTimeout(psBannerTimerRef.current);
+    setPsBannerVisible(false);
   }, []);
 
   const rememberAccountSlot = useCallback(
@@ -353,7 +462,9 @@ export default function App() {
   }, [applyAccountScope, rememberAccountSlot]);
 
   const livePresenceStatus: PlayerStatus =
-    (mode === 'launch' || mode === 'play') && launchingGame && !launchingGame.emptySlot
+    customPresence.mode === 'invisible'
+      ? 'offline'
+      : (mode === 'launch' || mode === 'play') && launchingGame && !launchingGame.emptySlot
       ? 'playing'
       : 'online';
   const livePresenceGame =
@@ -364,20 +475,63 @@ export default function App() {
     void updatePresenceStatus(authUser.uid, livePresenceStatus, livePresenceGame).catch(() => {});
   }, [authUser, livePresenceGame, livePresenceStatus, mode]);
 
-  // Live notifications for the active account
+  // Live notifications for the active account + slide-in PS4 notification banner
   useEffect(() => {
     if (!authUser) {
       setNotifications([]);
+      seenNotifIdsRef.current.clear();
+      notifHydratedUidRef.current = null;
       return;
     }
     const uid = authUser.uid;
+    seenNotifIdsRef.current.clear();
+    notifHydratedUidRef.current = null;
     const unsub = subscribeNotifications(uid, (items) => {
       setNotifications(items);
       const count = groupNotifications(items).filter((g) => !g.read).length;
       setUnreadCounts((prev) => (prev[uid] === count ? prev : { ...prev, [uid]: count }));
+
+      if (notifHydratedUidRef.current !== uid) {
+        items.forEach((n) => seenNotifIdsRef.current.add(n.id));
+        notifHydratedUidRef.current = uid;
+        return;
+      }
+
+      const freshUnread = items.find((n) => !n.read && !seenNotifIdsRef.current.has(n.id));
+      items.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      if (freshUnread) {
+        const titleMap: Record<PsBannerKind, string> = {
+          message: `Mensagem de ${freshUnread.actorName}`,
+          friend_request: 'Novo pedido de amizade',
+          friend_accepted: 'Amizade aceita',
+          friend_removed: 'Lista de amigos',
+          profile_view: 'Visita no perfil',
+          favorite: 'Favoritos',
+          info: 'Novidades',
+        };
+        const bodyMap: Record<PsBannerKind, string> = {
+          message: freshUnread.messagePreview || 'Toque para abrir a conversa',
+          friend_request: `${freshUnread.actorName} quer ser seu amigo`,
+          friend_accepted: `${freshUnread.actorName} aceitou seu pedido`,
+          friend_removed: `${freshUnread.actorName} atualizou a amizade`,
+          profile_view: `${freshUnread.actorName} analisou seu perfil`,
+          favorite: '',
+          info: '',
+        };
+        showPsBanner({
+          kind: freshUnread.type,
+          title: titleMap[freshUnread.type],
+          body: bodyMap[freshUnread.type],
+          onClick: () => {
+            setNewsOpen(true);
+            setHomeAway(true);
+            setMode('news');
+          },
+        });
+      }
     });
     return () => unsub();
-  }, [authUser]);
+  }, [authUser, setMode, showPsBanner]);
 
   // Fetch unread notification counts for ALL connected saved accounts shown on IntroScreen
   useEffect(() => {
@@ -419,6 +573,7 @@ export default function App() {
         bg: resolveGameAsset(g.bg),
         url: resolveGameAsset(g.url),
         swf: resolveGameAsset(g.swf),
+        rom: g.rom ? resolveGameAsset(g.rom) : '',
       }));
 
     const loadGames = async () => {
@@ -497,6 +652,7 @@ export default function App() {
 
   useEffect(() => {
     configureAudio(settings.sound, settings.vol);
+    configureMusic(settings.music, settings.musicVol);
     const T = THEMES[settings.theme] || THEMES[0];
     const A = ACCENTS[settings.accent] || ACCENTS[0];
     const C1 = COLORS[settings.c1] || COLORS[0];
@@ -535,6 +691,46 @@ export default function App() {
     document.body.classList.toggle('noanim', !settings.anim);
   }, [settings, photoTint, tileScale]);
 
+  // Smoothly duck background music based on the active screen
+  useEffect(() => {
+    if (mode === 'play') {
+      setMusicDuckMode('muted');
+    } else if (mode === 'launch' || mode === 'web') {
+      setMusicDuckMode('low');
+    } else if (
+      mode === 'profile' ||
+      mode === 'news' ||
+      mode === 'app' ||
+      mode === 'about' ||
+      mode === 'menu'
+    ) {
+      setMusicDuckMode('soft');
+    } else {
+      setMusicDuckMode('full');
+    }
+  }, [mode]);
+
+  // Pause/fade music when tab is hidden and unlock playback on first gesture
+  useEffect(() => {
+    const onVisibility = () => {
+      setMusicTabHidden(document.hidden);
+    };
+    const onFirstGesture = () => {
+      unlockAudio();
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture, { passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, []);
+
   // Resize listener for --u
   useEffect(() => {
     const onResize = () => {
@@ -548,26 +744,32 @@ export default function App() {
   }, []);
 
   const items = useMemo<TileItem[]>(() => {
+    const favSet = new Set(favoriteIds);
+    const orderedGames = sortGamesWithFavorites(games, favoriteIds);
     const gameTiles: TileItem[] =
-      games.length > 0
-        ? games.map((g) => ({
+      orderedGames.length > 0
+        ? orderedGames.map((g) => ({
             id: g.id,
             name: g.name,
             desc: g.desc,
             game: true,
+            favorite: favSet.has(g.id),
             c1: g.c1,
             c2: g.c2,
             cover: g.cover,
             bg: g.bg,
             url: g.url,
             swf: g.swf,
+            rom: g.rom,
+            core: g.core,
+            platformLabel: g.platformLabel,
           }))
         : gamesLoaded
         ? [
             {
               id: 'empty_slot',
               name: 'Adicionar Jogos',
-              desc: 'Coloque arquivos .swf ou .html na pasta jogos/ e imagens com o mesmo nome em covers/ e backgrounds/.',
+              desc: 'Coloque ROMs (GBA, SNES, N64, NDS, PS1, PSP, Mega Drive, NES), .swf ou .html na pasta jogos/ e imagens com o mesmo nome em covers/ e backgrounds/.',
               game: true,
               emptySlot: true,
               c1: '#ff8a1f',
@@ -584,6 +786,13 @@ export default function App() {
     return [
       ...gameTiles,
       {
+        id: 'lib',
+        sys: true,
+        name: 'Biblioteca',
+        icon: 'lib',
+        desc: 'Todos os jogos em grade, busca rápida, favoritos e recentes.',
+      },
+      {
         id: 'news',
         sys: true,
         name: 'Novidades',
@@ -596,7 +805,7 @@ export default function App() {
         sys: true,
         name: 'Perfil e Amigos',
         icon: 'prof',
-        desc: 'Perfil, biografia, seguidores, pedidos de amizade e chat com amigos.',
+        desc: 'Perfil, banner, status, tempo jogado, amigos e chat.',
       },
       {
         id: 'web',
@@ -610,7 +819,7 @@ export default function App() {
         sys: true,
         name: 'Personalizar',
         icon: 'per',
-        desc: 'Mude o fundo, as cores e o visual do PS.',
+        desc: 'Mude o fundo, banner, foto, cores e o visual do PS.',
       },
       {
         id: 'cfg',
@@ -620,7 +829,7 @@ export default function App() {
         desc: 'Ajuste o PS do seu jeito.',
       },
     ];
-  }, [authUser, games, gamesLoaded, notifications]);
+  }, [authUser, favoriteIds, games, gamesLoaded, notifications]);
 
   useEffect(() => {
     if (sel >= items.length) {
@@ -711,6 +920,30 @@ export default function App() {
     });
   }, [mode, setMode, settings.anim]);
 
+  const openLibrary = useCallback(
+    (rect: RectBox | null) => {
+      appRectRef.current = rect;
+      setMode('busy');
+      setHomeAway(true);
+      setLibraryOpen(true);
+      requestAnimationFrame(() => {
+        runRevealAnim(libraryRef.current, rect, settings.anim, () => setMode('library'));
+      });
+    },
+    [setMode, settings.anim]
+  );
+
+  const closeLibrary = useCallback(() => {
+    if (mode !== 'library') return;
+    setMode('busy');
+    playBackSound();
+    runConcealAnim(libraryRef.current, appRectRef.current, settings.anim, () => {
+      setLibraryOpen(false);
+      setHomeAway(false);
+      setMode('home');
+    });
+  }, [mode, setMode, settings.anim]);
+
   const handleNewsNavigateProfile = useCallback(
     (intent: Omit<ProfileNavigationIntent, 'nonce'>) => {
       intentNonceRef.current += 1;
@@ -778,6 +1011,22 @@ export default function App() {
         fmt: (v) => `${v}%`,
       },
       {
+        k: 'music',
+        label: 'Música de fundo',
+        desc: 'Toca no menu e abaixa automaticamente nas telas e jogos.',
+        type: 'bool',
+      },
+      {
+        k: 'musicVol',
+        label: 'Volume da música',
+        desc: 'Ajusta o volume da música ambiente do console.',
+        type: 'range',
+        min: 0,
+        max: 100,
+        step: 5,
+        fmt: (v) => `${v}%`,
+      },
+      {
         k: 'anim',
         label: 'Transições animadas',
         desc: 'Desligue para deixar tudo mais rápido.',
@@ -814,8 +1063,8 @@ export default function App() {
                 );
               }
               showToast(`Conta ligada: ${maskEmail(u.email)}`);
-            } catch {
-              showToast('Não foi possível conectar a conta de e-mail');
+            } catch (err) {
+              showToast(formatAuthErrorMessage(err), 4500);
             }
           })();
         },
@@ -856,6 +1105,8 @@ export default function App() {
             ...prev,
             sound: DEF_SETTINGS.sound,
             vol: DEF_SETTINGS.vol,
+            music: DEF_SETTINGS.music,
+            musicVol: DEF_SETTINGS.musicVol,
             anim: DEF_SETTINGS.anim,
             clock: DEF_SETTINGS.clock,
             name: DEF_SETTINGS.name,
@@ -998,7 +1249,7 @@ export default function App() {
       {
         k: 'avatar',
         label: 'Foto de perfil',
-        desc: 'Escolha uma foto para o seu perfil, no topo da tela.',
+        desc: 'Escolha e recorte a parte exata da sua foto de perfil.',
         type: 'action',
         val: () => (avatar ? 'Trocar ›' : 'Escolher ›'),
         run: () => favatarRef.current?.click(),
@@ -1012,6 +1263,39 @@ export default function App() {
           setAvatar('');
           saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, '');
           showToast('Foto de perfil removida');
+        },
+      },
+      {
+        k: 'banner',
+        label: 'Banner do perfil',
+        desc: 'Escolha e recorte a imagem de capa do topo do perfil.',
+        type: 'action',
+        val: () => (banner ? 'Trocar ›' : 'Escolher ›'),
+        run: () => fbannerRef.current?.click(),
+      },
+      {
+        k: 'bannerClear',
+        label: 'Remover banner do perfil',
+        desc: 'Volta ao degradê clássico do PS no topo do perfil.',
+        type: 'action',
+        run: () => {
+          setBanner('');
+          saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, '');
+          showToast('Banner removido');
+        },
+      },
+      {
+        k: 'profAccent',
+        label: 'Cor do perfil',
+        desc: 'Destaque do avatar, banner e detalhes do seu perfil.',
+        type: 'action',
+        val: () => getProfileAccentPreset(profileAccent).label,
+        run: () => {
+          const idx = PROFILE_ACCENTS.findIndex((p) => p.id === profileAccent);
+          const next = PROFILE_ACCENTS[(idx + 1) % PROFILE_ACCENTS.length];
+          setProfileAccent(next.id);
+          saveProfileAccent(localStorage, activeScopeRef.current, next.id);
+          showToast(`Cor do perfil: ${next.label}`);
         },
       },
       {
@@ -1040,7 +1324,7 @@ export default function App() {
         },
       },
     ],
-    [photo, avatar, showToast, updateSettings]
+    [photo, avatar, banner, profileAccent, showToast, updateSettings]
   );
 
   const currentPanelItems = activePanel === 'set' ? settingsPanelItems : personalizePanelItems;
@@ -1098,10 +1382,45 @@ export default function App() {
     });
   }, [activePanel, mode, setMode, settings.anim]);
 
+  const commitActivePlaySession = useCallback(() => {
+    const active = playStartRef.current;
+    if (!active) return;
+    playStartRef.current = null;
+    const durationMs = Math.max(1000, Date.now() - active.startedAt);
+    const next = recordPlaySession(localStorage, activeScopeRef.current, {
+      gameId: active.gameId,
+      name: active.name,
+      cover: active.cover,
+      durationMs,
+    });
+    setPlayStats(next);
+  }, []);
+
+  const revokeLocalRomUrl = useCallback(() => {
+    if (localRomUrlRef.current) {
+      URL.revokeObjectURL(localRomUrlRef.current);
+      localRomUrlRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const onUnload = () => {
+      commitActivePlaySession();
+      revokeLocalRomUrl();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      revokeLocalRomUrl();
+    };
+  }, [commitActivePlaySession, revokeLocalRomUrl]);
+
   const launchGame = useCallback(
     (game: TileItem, idx: number) => {
-      const rect = getRectFromElement(artRefs.current[idx]);
+      const rect = idx >= 0 ? getRectFromElement(artRefs.current[idx]) : null;
       appRectRef.current = rect;
+      setLibraryOpen(false);
+      setProfileOpen(false);
       setMode('busy');
       setHomeAway(true);
       setLaunchingGame(game);
@@ -1117,7 +1436,15 @@ export default function App() {
           );
           clearTimeout(launchTimerRef.current);
           launchTimerRef.current = setTimeout(() => {
-            if (game.swf || game.url) {
+            if (game.swf || game.url || (game.rom && game.core)) {
+              if (!game.emptySlot) {
+                playStartRef.current = {
+                  gameId: game.id,
+                  name: game.name,
+                  cover: game.cover,
+                  startedAt: Date.now(),
+                };
+              }
               setPlayClosing(false);
               setPlayOpen(true);
               setMode('play');
@@ -1132,6 +1459,88 @@ export default function App() {
     [setMode, settings.anim]
   );
 
+  const launchGameEntry = useCallback(
+    (game: GameEntry) => {
+      playStartGameSound();
+      launchGame(
+        {
+          id: game.id,
+          name: game.name,
+          desc: game.desc,
+          game: true,
+          c1: game.c1,
+          c2: game.c2,
+          cover: game.cover,
+          bg: game.bg,
+          url: game.url,
+          swf: game.swf,
+          rom: game.rom,
+          core: game.core,
+          platformLabel: game.platformLabel,
+        },
+        -1
+      );
+    },
+    [launchGame]
+  );
+
+  const handleOpenLocalRom = useCallback(
+    (file: File, coreOverride?: string) => {
+      const ext = getFileExtension(file.name);
+      const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || file.name;
+      if (ext === '.swf') {
+        revokeLocalRomUrl();
+        const blobUrl = URL.createObjectURL(file);
+        localRomUrlRef.current = blobUrl;
+        playStartGameSound();
+        launchGame(
+          {
+            id: `local_swf_${baseName.toLowerCase()}`,
+            name: baseName,
+            desc: 'Flash local',
+            game: true,
+            c1: '#c2410c',
+            c2: '#431407',
+            swf: blobUrl,
+            platformLabel: 'Flash',
+          },
+          -1
+        );
+        return;
+      }
+
+      const coreInfo = detectEmulatorCore(file.name, coreOverride);
+      if (!coreInfo) {
+        if (ext === '.exe') {
+          showToast('Arquivos .exe não rodam no navegador. Use ROMs (GBA, SNES, N64, PS1, PSP...) ou .swf.', 4500);
+        } else {
+          showToast('Formato não suportado. Use GBA, GB, GBC, SNES, NES, N64, NDS, Mega Drive, PS1, PSP ou .swf.', 4500);
+        }
+        return;
+      }
+
+      revokeLocalRomUrl();
+      const blobUrl = URL.createObjectURL(file);
+      localRomUrlRef.current = blobUrl;
+      playStartGameSound();
+      launchGame(
+        {
+          id: `local_rom_${coreInfo.core}_${baseName.toLowerCase()}`,
+          name: baseName,
+          desc: coreInfo.fullName,
+          game: true,
+          c1: '#1d4ed8',
+          c2: '#0f172a',
+          rom: blobUrl,
+          core: coreInfo.core,
+          platformLabel: coreInfo.label,
+        },
+        -1
+      );
+    },
+    [launchGame, revokeLocalRomUrl, showToast]
+  );
+
   const closeLaunch = useCallback(() => {
     clearTimeout(launchTimerRef.current);
     setMode('busy');
@@ -1139,12 +1548,14 @@ export default function App() {
     runConcealAnim(launchRef.current, appRectRef.current, settings.anim, () => {
       setLaunchOpen(false);
       setLaunchingGame(null);
+      revokeLocalRomUrl();
       setHomeAway(false);
       setMode('home');
     });
-  }, [setMode, settings.anim]);
+  }, [revokeLocalRomUrl, setMode, settings.anim]);
 
   const exitPlay = useCallback(() => {
+    commitActivePlaySession();
     setMode('busy');
     playExitGameSound();
     setPlayClosing(true);
@@ -1152,15 +1563,37 @@ export default function App() {
       setPlayOpen(false);
       setPlayClosing(false);
       setLaunchingGame(null);
+      revokeLocalRomUrl();
       setHomeAway(false);
       setMode('home');
     }, 360);
-  }, [setMode]);
+  }, [commitActivePlaySession, revokeLocalRomUrl, setMode]);
+
+  const handleToggleFavorite = useCallback(
+    (gameId: string, gameName: string) => {
+      setFavoriteIds((prev) => {
+        const { next, added } = toggleFavoriteId(prev, gameId);
+        saveFavorites(localStorage, activeScopeRef.current, next);
+        showPsBanner({
+          kind: 'favorite',
+          title: added ? 'Adicionado aos favoritos' : 'Removido dos favoritos',
+          body: added
+            ? `${gameName} agora aparece primeiro no menu`
+            : `${gameName} voltou para a posição normal`,
+        });
+        return next;
+      });
+    },
+    [showPsBanner]
+  );
 
   const activateTile = useCallback(
     (it: TileItem, idx: number) => {
       unlockAudio();
-      if (it.id === 'news') {
+      if (it.id === 'lib') {
+        playOkSound();
+        openLibrary(getRectFromElement(artRefs.current[idx]));
+      } else if (it.id === 'news') {
         playOkSound();
         openNews(getRectFromElement(artRefs.current[idx]));
       } else if (it.id === 'prof') {
@@ -1180,7 +1613,7 @@ export default function App() {
         launchGame(it, idx);
       }
     },
-    [launchGame, openNews, openPanel, openProfile, openWeb]
+    [launchGame, openLibrary, openNews, openPanel, openProfile, openWeb]
   );
 
   const closeMenu = useCallback(
@@ -1209,6 +1642,17 @@ export default function App() {
         },
       },
       {
+        label: 'Música de fundo',
+        on: settings.music,
+        run: (it) => {
+          updateSettings((prev) => {
+            const next = !prev.music;
+            it.on = next;
+            return { ...prev, music: next };
+          });
+        },
+      },
+      {
         label: 'Transições animadas',
         on: settings.anim,
         run: (it) => {
@@ -1228,6 +1672,13 @@ export default function App() {
             it.on = next;
             return { ...prev, clock: next };
           });
+        },
+      },
+      {
+        label: 'Biblioteca',
+        run: () => {
+          closeMenu(false);
+          openLibrary(null);
         },
       },
       {
@@ -1262,11 +1713,13 @@ export default function App() {
     ]);
     setMenuOpen(true);
     playMenuOpenSound();
-  }, [closeMenu, openPanel, openProfile, selectTile, setMode, settings.anim, settings.clock, settings.sound, updateSettings]);
+  }, [closeMenu, openLibrary, openPanel, openProfile, selectTile, setMode, settings.anim, settings.clock, settings.music, settings.sound, updateSettings]);
 
   const openTileOptions = useCallback(() => {
     const it = items[sel];
     if (!it) return;
+    const isRealGame = Boolean(it.game && !it.emptySlot);
+    const isFav = favoriteIds.includes(it.id);
     setMode('menu');
     setMenuTitle(it.name);
     setMenuIdx(0);
@@ -1278,6 +1731,17 @@ export default function App() {
           activateTile(it, sel);
         },
       },
+      ...(isRealGame
+        ? [
+            {
+              label: isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+              run: () => {
+                closeMenu(false);
+                handleToggleFavorite(it.id, it.name);
+              },
+            },
+          ]
+        : []),
       {
         label: 'Informações',
         sub: it.desc,
@@ -1286,7 +1750,7 @@ export default function App() {
     ]);
     setMenuOpen(true);
     playMenuOpenSound();
-  }, [activateTile, closeMenu, items, sel, setMode, showToast]);
+  }, [activateTile, closeMenu, favoriteIds, handleToggleFavorite, items, sel, setMode, showToast]);
 
   const adjustPanelItem = useCallback(
     (index: number, dir: -1 | 1) => {
@@ -1438,13 +1902,18 @@ export default function App() {
         rememberAccountSlot(user, user.displayName || (user.email?.split('@')[0] ?? 'Player'));
       }
       playOkSound();
-    } catch {
-      playErrorSound();
-      setAuthError('Não foi possível conectar com a conta de e-mail. Tente novamente.');
+    } catch (err) {
+      const msg = formatAuthErrorMessage(err);
+      setAuthError(msg);
+      if (introVisible) {
+        playErrorSound();
+      } else {
+        showToast(msg, 4500);
+      }
     } finally {
       setAuthBusy(false);
     }
-  }, [applyAccountScope, rememberAccountSlot]);
+  }, [applyAccountScope, introVisible, rememberAccountSlot, showToast]);
 
   const handleSelectSavedAccount = useCallback(
     async (slot: SavedAccountSlot) => {
@@ -1498,14 +1967,19 @@ export default function App() {
           rememberAccountSlot(user, user.displayName || (user.email?.split('@')[0] ?? 'Player'));
         }
         playOkSound();
-      } catch {
-        playErrorSound();
-        setAuthError('Não foi possível entrar nessa conta. Selecione o e-mail desejado.');
+      } catch (err) {
+        const msg = formatAuthErrorMessage(err);
+        setAuthError(msg);
+        if (introVisible) {
+          playErrorSound();
+        } else {
+          showToast(msg, 4500);
+        }
       } finally {
         setAuthBusy(false);
       }
     },
-    [applyAccountScope, authUser, rememberAccountSlot, savedAccountName, startApp]
+    [applyAccountScope, authUser, introVisible, rememberAccountSlot, savedAccountName, showToast, startApp]
   );
 
   const handleRemoveSavedAccount = useCallback(
@@ -1660,6 +2134,8 @@ export default function App() {
         if (a === 'circle' || a === 'ps') closeProfile();
       } else if (mode === 'news') {
         if (a === 'circle' || a === 'ps') closeNews();
+      } else if (mode === 'library') {
+        if (a === 'circle' || a === 'ps') closeLibrary();
       } else if (mode === 'web') {
         if (a === 'ps') closeAppOrWeb();
       } else if (mode === 'launch') {
@@ -1675,6 +2151,7 @@ export default function App() {
       closeAbout,
       closeAppOrWeb,
       closeLaunch,
+      closeLibrary,
       closeMenu,
       closeNews,
       closeProfile,
@@ -1819,6 +2296,7 @@ export default function App() {
             aboutOpen ||
             profileOpen ||
             newsOpen ||
+            libraryOpen ||
             Boolean(activePanel) ||
             (!introVisible && Boolean(items[sel]?.game && settings.gamebg))
           }
@@ -1833,6 +2311,9 @@ export default function App() {
             userEmail={authUser?.email || ''}
             avatar={avatar || authUser?.photoURL || ''}
             showClock={settings.clock}
+            statusColor={getPresenceMeta(customPresence.mode).color}
+            statusLabel={getPresenceMeta(customPresence.mode).label}
+            statusNote={customPresence.note}
             onUserClick={() => {
               unlockAudio();
               playOkSound();
@@ -1942,18 +2423,39 @@ export default function App() {
           id="favatar"
           accept="image/*"
           hidden
-          onChange={async (e) => {
+          onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
             if (!file) return;
-            try {
-              const dataUrl = await readImageDataUrl(file, 256);
-              setAvatar(dataUrl);
-              saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, dataUrl);
-              showToast('Foto de perfil aplicada');
-            } catch {
-              showToast('Não foi possível ler essa imagem');
-            }
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (typeof reader.result === 'string') {
+                setCropState({ open: true, kind: 'avatar', src: reader.result });
+              }
+            };
+            reader.onerror = () => showToast('Não foi possível ler essa imagem');
+            reader.readAsDataURL(file);
+          }}
+        />
+
+        <input
+          ref={fbannerRef}
+          type="file"
+          id="fbanner"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (typeof reader.result === 'string') {
+                setCropState({ open: true, kind: 'banner', src: reader.result });
+              }
+            };
+            reader.onerror = () => showToast('Não foi possível ler essa imagem');
+            reader.readAsDataURL(file);
           }}
         />
 
@@ -1961,6 +2463,18 @@ export default function App() {
           open={aboutOpen}
           onClose={closeAbout}
           aboutRef={aboutRef}
+        />
+
+        <LibraryScreen
+          open={libraryOpen}
+          games={games}
+          favoriteIds={favoriteIds}
+          playStats={playStats}
+          onToggleFavorite={(g) => handleToggleFavorite(g.id, g.name)}
+          onLaunchGame={launchGameEntry}
+          onOpenLocalRom={handleOpenLocalRom}
+          onClose={closeLibrary}
+          libraryRef={libraryRef}
         />
 
         <NewsScreen
@@ -1979,14 +2493,123 @@ export default function App() {
           authUser={authUser}
           playerName={settings.name}
           localAvatar={avatar}
+          localBanner={banner}
+          customPresence={customPresence}
+          profileAccent={profileAccent}
+          playStats={playStats}
+          games={games}
           currentStatus={livePresenceStatus}
           currentGame={livePresenceGame}
+          guestBio={guestBio}
+          guestFriends={guestFriends}
+          onSaveGuestBio={(rawBio) => {
+            const check = moderateBio(rawBio);
+            if (!check.allowed) {
+              return { ok: false, error: check.reason || 'Biografia recusada pela moderação.' };
+            }
+            saveGuestBio(localStorage, activeScopeRef.current, check.sanitized);
+            setGuestBio(check.sanitized);
+            showPsBanner(
+              {
+                kind: 'info',
+                title: 'Biografia atualizada',
+                body: 'Seu texto foi salvo neste perfil',
+              },
+              { silent: true, durationMs: 2600 }
+            );
+            return { ok: true };
+          }}
+          onAddGuestFriend={(rawName) => {
+            const res = addGuestFriendByName(
+              localStorage,
+              activeScopeRef.current,
+              rawName,
+              settings.name
+            );
+            if (res.status === 'added') {
+              setGuestFriends(res.friends);
+              showPsBanner({
+                kind: 'friend_accepted',
+                title: 'Amigo adicionado',
+                body: `${res.entry?.name || rawName} · chat bloqueado sem e-mail`,
+              });
+              return { ok: true, msg: res.message };
+            }
+            showToast(res.message);
+            return { ok: false, msg: res.message };
+          }}
+          onRemoveGuestFriend={(friendId) => {
+            const next = removeGuestFriend(localStorage, activeScopeRef.current, friendId);
+            setGuestFriends(next);
+            showToast('Amigo removido da lista');
+          }}
           onConnectEmail={handleIntroAddAccount}
+          onPickAvatar={() => favatarRef.current?.click()}
+          onRemoveAvatar={() => {
+            setAvatar('');
+            saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, '');
+            showToast('Foto de perfil removida');
+          }}
+          onPickBanner={() => fbannerRef.current?.click()}
+          onRemoveBanner={() => {
+            setBanner('');
+            saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, '');
+            showToast('Banner removido');
+          }}
+          onChangePresence={(next) => {
+            setCustomPresence(next);
+            saveCustomPresence(localStorage, activeScopeRef.current, next);
+            showPsBanner(
+              {
+                kind: 'info',
+                title: `Status: ${getPresenceMeta(next.mode).label}`,
+                body: next.note || getPresenceMeta(next.mode).desc,
+              },
+              { silent: true, durationMs: 2600 }
+            );
+          }}
+          onChangeProfileAccent={(accentId) => {
+            setProfileAccent(accentId);
+            saveProfileAccent(localStorage, activeScopeRef.current, accentId);
+          }}
+          onLaunchGame={launchGameEntry}
           onClose={closeProfile}
           onShowToast={showToast}
           initialIntent={profileIntent}
           onIntentHandled={() => setProfileIntent(null)}
           profileRef={profileRef}
+        />
+
+        <ImageCropModal
+          open={cropState.open}
+          kind={cropState.kind}
+          src={cropState.src}
+          onCancel={() => setCropState((s) => ({ ...s, open: false, src: '' }))}
+          onApply={(dataUrl) => {
+            if (cropState.kind === 'avatar') {
+              setAvatar(dataUrl);
+              const ok = saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, dataUrl);
+              setCropState((s) => ({ ...s, open: false, src: '' }));
+              showPsBanner({
+                kind: 'info',
+                title: 'Foto de perfil atualizada',
+                body: ok
+                  ? 'Seu novo recorte foi salvo nesta conta'
+                  : 'Aplicada agora (espaço de armazenamento cheio)',
+              });
+            } else {
+              setBanner(dataUrl);
+              const ok = saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, dataUrl);
+              setCropState((s) => ({ ...s, open: false, src: '' }));
+              showPsBanner({
+                kind: 'info',
+                title: 'Banner atualizado',
+                body: ok
+                  ? 'Sua nova capa já está no topo do perfil'
+                  : 'Aplicado agora (espaço de armazenamento cheio)',
+              });
+            }
+          }}
         />
 
         <WebBrowser
@@ -2006,6 +2629,12 @@ export default function App() {
           onExitPlay={exitPlay}
           onBackLaunch={closeLaunch}
           launchRef={launchRef}
+        />
+
+        <PsNotificationBanner
+          item={psBanner}
+          visible={psBannerVisible}
+          onDismiss={dismissPsBanner}
         />
 
         <div id="toast" className={toastVisible ? 'on' : ''}>

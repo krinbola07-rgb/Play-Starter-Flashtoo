@@ -7,6 +7,9 @@ interface TopBarProps {
   userEmail: string;
   avatar: string;
   showClock: boolean;
+  statusColor?: string;
+  statusLabel?: string;
+  statusNote?: string;
   onUserClick: () => void;
 }
 
@@ -15,6 +18,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   userEmail,
   avatar,
   showClock,
+  statusColor,
+  statusLabel,
+  statusNote,
   onUserClick,
 }) => {
   const [logoOpen, setLogoOpen] = useState(false);
@@ -31,6 +37,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, []);
 
   const maskedEmail = maskEmail(userEmail);
+  const subtitle = statusNote
+    ? statusNote
+    : maskedEmail || statusLabel || 'Sem e-mail conectado';
 
   return (
     <header id="top">
@@ -55,18 +64,34 @@ export const TopBar: React.FC<TopBarProps> = ({
             unlockAudio();
             onUserClick();
           }}
-          title={maskedEmail ? `${playerName} (${maskedEmail})` : 'Perfil e Amigos'}
+          title={
+            maskedEmail
+              ? `${playerName} (${maskedEmail})`
+              : statusLabel
+              ? `${playerName} — ${statusLabel}`
+              : 'Perfil e Amigos'
+          }
         >
-          <div
-            className="av"
-            id="avatar"
-            style={avatar ? { background: `url("${avatar}") center/cover` } : undefined}
-          >
-            {avatar ? '' : (playerName[0] || 'P').toUpperCase()}
+          <div className="av-wrap">
+            <div
+              className="av"
+              id="avatar"
+              style={avatar ? { background: `url("${avatar}") center/cover` } : undefined}
+            >
+              {avatar ? '' : (playerName[0] || 'P').toUpperCase()}
+            </div>
+            {statusColor && (
+              <i
+                className="av-dot"
+                style={{ background: statusColor }}
+                title={statusLabel}
+                aria-hidden="true"
+              />
+            )}
           </div>
           <div className="user-info">
             <span id="uname">{playerName}</span>
-            <span id="uemail">{maskedEmail || 'Sem e-mail conectado'}</span>
+            <span id="uemail">{subtitle}</span>
           </div>
         </button>
         {showClock && <span id="clock">{clockText}</span>}

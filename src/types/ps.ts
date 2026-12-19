@@ -2,13 +2,16 @@ export interface GameEntry {
   id: string;
   name: string;
   baseName: string;
-  kind: 'swf' | 'html';
+  kind: 'swf' | 'html' | 'rom';
   c1: string;
   c2: string;
   cover: string;
   bg: string;
   url: string;
   swf: string;
+  rom?: string;
+  core?: string;
+  platformLabel?: string;
   desc: string;
 }
 
@@ -18,20 +21,26 @@ export interface TileItem {
   desc: string;
   game?: boolean;
   sys?: boolean;
-  icon?: 'web' | 'per' | 'cfg' | 'prof' | 'news';
+  icon?: 'web' | 'per' | 'cfg' | 'prof' | 'news' | 'lib';
   badge?: string;
+  favorite?: boolean;
   c1?: string;
   c2?: string;
   cover?: string;
   bg?: string;
   url?: string;
   swf?: string;
+  rom?: string;
+  core?: string;
+  platformLabel?: string;
   emptySlot?: boolean;
 }
 
 export interface SettingsState {
   sound: boolean;
   vol: number;
+  music: boolean;
+  musicVol: number;
   theme: number;
   anim: boolean;
   clock: boolean;
@@ -55,6 +64,7 @@ export type AppMode =
   | 'about'
   | 'profile'
   | 'news'
+  | 'library'
   | 'web'
   | 'launch'
   | 'play'

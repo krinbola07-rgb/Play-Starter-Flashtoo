@@ -6,5 +6,23 @@
   "Quebra Blocos": {
     "name": "Quebra Blocos",
     "desc": "Rebata a esfera de energia para destruir todos os cristais da arena."
+  },
+  "Mario Françoise": {
+    "name": "Mario Françoise",
+    "desc": "Pasta pronta para rodar sua ROM no EmulatorJS em português.",
+    "c1": "#c81e1e",
+    "c2": "#102a73"
+  },
+  "Retrô 64": {
+    "name": "Retrô 64",
+    "desc": "Aventura clássica de plataforma em 3D no navegador.",
+    "c1": "#183e9b",
+    "c2": "#07163c"
+  },
+  "Retro Classics": {
+    "name": "Retro Classics",
+    "desc": "Pasta de jogos clássicos de corrida e festa inspirados na cultura retrô.",
+    "c1": "#9b183e",
+    "c2": "#3c0716"
   }
 }

@@ -209,11 +209,6 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
 
   return (
     <div id="news" ref={newsRef} className={open ? 'lay on' : 'lay'}>
-      <div className="ps-ambient" aria-hidden="true">
-        <i className="ps-beam ps-beam-1" />
-        <i className="ps-beam ps-beam-2" />
-      </div>
-
       <div className="psn-wrap">
         <div className="psn-topbar">
           <button

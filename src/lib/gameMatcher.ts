@@ -1,4 +1,5 @@
 import type { GameEntry } from '../types/ps';
+import { detectEmulatorCore, isRomExtension } from './emulatorCores';
 
 export interface GameFolderEntry {
   name: string;
@@ -11,10 +12,23 @@ export interface GameMetadataOverride {
   desc?: string;
   c1?: string;
   c2?: string;
+  core?: string;
 }
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
 const GAME_EXTENSIONS = new Set(['.swf', '.html', '.htm']);
+const IGNORED_DOC_FILES = new Set([
+  'readme.md',
+  'leia-me.md',
+  'leiame.md',
+  'instrucoes.md',
+  'como_usar.md',
+  'changelog.md',
+  'license.md',
+  'contributing.md',
+  'notes.md',
+  'todo.md',
+]);
 
 const FALLBACK_PALETTES: Array<[string, string]> = [
   ['#ff8a1f', '#4a0e8f'],
@@ -126,9 +140,12 @@ export function matchGameAssets(
     if (!entry.name || entry.name.startsWith('.')) continue;
 
     let baseName = '';
-    let kind: 'swf' | 'html' = 'html';
+    let kind: 'swf' | 'html' | 'rom' = 'html';
     let url = '';
     let swf = '';
+    let rom = '';
+    let core = '';
+    let platformLabel = '';
 
     if (entry.isDirectory) {
       if (entry.hasIndexHtml === false) continue;
@@ -137,14 +154,21 @@ export function matchGameAssets(
       url = encodeSegments(['jogos', entry.name, 'index.html']);
     } else {
       const { base, ext } = splitExt(entry.name);
-      if (!GAME_EXTENSIONS.has(ext) || !base) continue;
+      if (IGNORED_DOC_FILES.has(entry.name.toLowerCase())) continue;
+      const isRom = isRomExtension(ext);
+      if ((!GAME_EXTENSIONS.has(ext) && !isRom) || !base) continue;
       baseName = base;
       if (ext === '.swf') {
         kind = 'swf';
         swf = encodeSegments(['jogos', entry.name]);
+        platformLabel = 'Flash';
+      } else if (isRom) {
+        kind = 'rom';
+        rom = encodeSegments(['jogos', entry.name]);
       } else {
         kind = 'html';
         url = encodeSegments(['jogos', entry.name]);
+        platformLabel = 'Web';
       }
     }
 
@@ -161,11 +185,19 @@ export function matchGameAssets(
       metadataOverrides[entry.name] ||
       {};
 
+    if (kind === 'rom') {
+      const detected = detectEmulatorCore(entry.name, override.core);
+      core = detected?.core || 'arcade';
+      platformLabel = detected?.label || 'Emulador';
+    }
+
     const palette = FALLBACK_PALETTES[hashString(baseName) % FALLBACK_PALETTES.length];
     const displayName = override.name || formatGameTitle(baseName);
     const defaultDesc =
       kind === 'swf'
         ? 'Jogo Flash (.swf) pronto para jogar com Ruffle.'
+        : kind === 'rom'
+        ? `ROM de ${platformLabel} pronta para jogar no emulador.`
         : 'Jogo Web (.html) pronto para iniciar.';
 
     games.push({
@@ -179,6 +211,7 @@ export function matchGameAssets(
       bg,
       url,
       swf,
+      ...(kind === 'rom' ? { rom, core, platformLabel } : { platformLabel }),
       desc: override.desc || defaultDesc,
     });
   }

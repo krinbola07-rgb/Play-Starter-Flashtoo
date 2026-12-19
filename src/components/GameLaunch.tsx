@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { unlockAudio } from '../lib/psAudio';
 import type { TileItem } from '../types/ps';
 import { getBgStyleForGame } from './WaveCanvas';
@@ -26,6 +26,24 @@ function buildRuffleSrcdoc(swfUrl: string): string {
   return `<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden"><script src="https://unpkg.com/@ruffle-rs/ruffle"><\/script><script>addEventListener("DOMContentLoaded",function(){var r=window.RufflePlayer.newest(),p=r.createPlayer();p.style.cssText="width:100vw;height:100vh;display:block";document.body.appendChild(p);p.load(${safeSwf})})<\/script></body></html>`;
 }
 
+function buildEmulatorSrcdoc(romUrl: string, core: string, gameName: string): string {
+  let resolvedRom = romUrl;
+  try {
+    resolvedRom = new URL(romUrl, window.location.href).href;
+  } catch {
+    // keep original path
+  }
+  const safeRom = JSON.stringify(resolvedRom);
+  const safeCore = JSON.stringify(core);
+  const safeName = JSON.stringify(gameName || 'ROM');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body,#game{margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden}</style></head><body><div id="game"></div><script>EJS_player="#game";EJS_core=${safeCore};EJS_gameUrl=${safeRom};EJS_gameName=${safeName};EJS_pathtodata="https://cdn.emulatorjs.org/stable/data/";EJS_language="pt-BR";EJS_color="#2b7de9";EJS_startOnLoaded=true;<\/script><script src="https://cdn.emulatorjs.org/stable/data/loader.js"><\/script></body></html>`;
+}
+
+function getMaxPullPx(): number {
+  if (typeof window === 'undefined') return 150;
+  return Math.round(Math.min(180, Math.max(115, window.innerHeight * 0.27)));
+}
+
 export const GameLaunch: React.FC<GameLaunchProps> = ({
   launchOpen,
   playOpen,
@@ -37,6 +55,99 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
   onBackLaunch,
   launchRef,
 }) => {
+  const [pullProgress, setPullProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [showTapHint, setShowTapHint] = useState(false);
+
+  const startYRef = useRef<number | null>(null);
+  const maxPullRef = useRef(150);
+  const progressRef = useRef(0);
+  const exitedRef = useRef(false);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (playOpen && !playClosing) {
+      exitedRef.current = false;
+      progressRef.current = 0;
+      setPullProgress(0);
+      setDragging(false);
+      setShowTapHint(false);
+    }
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, [playOpen, playClosing]);
+
+  const triggerExit = useCallback(() => {
+    if (exitedRef.current) return;
+    exitedRef.current = true;
+    startYRef.current = null;
+    setDragging(false);
+    unlockAudio();
+    onExitPlay();
+  }, [onExitPlay]);
+
+  const flashHint = useCallback(() => {
+    setShowTapHint(true);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => {
+      setShowTapHint(false);
+    }, 1700);
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (playClosing || exitedRef.current) return;
+    unlockAudio();
+    startYRef.current = e.clientY;
+    maxPullRef.current = getMaxPullPx();
+    progressRef.current = 0;
+    setDragging(true);
+    setShowTapHint(false);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unsupported
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (startYRef.current === null || exitedRef.current) return;
+    const dy = Math.max(0, e.clientY - startYRef.current);
+    const p = Math.min(1, dy / maxPullRef.current);
+    progressRef.current = p;
+    setPullProgress(p);
+    if (p >= 0.99) {
+      triggerExit();
+    }
+  };
+
+  const handlePointerEnd = () => {
+    if (startYRef.current === null) return;
+    const p = progressRef.current;
+    startYRef.current = null;
+    setDragging(false);
+
+    if (p >= 0.86) {
+      setPullProgress(1);
+      progressRef.current = 1;
+      triggerExit();
+      return;
+    }
+
+    if (p < 0.08) {
+      flashHint();
+    }
+    progressRef.current = 0;
+    setPullProgress(0);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      triggerExit();
+    }
+  };
+
   const initials = game
     ? game.name
         .replace(/[^A-Za-z0-9À-ú ]/g, '')
@@ -51,6 +162,9 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
   const artBg = game?.cover
     ? `url("${game.cover}") center/cover`
     : `linear-gradient(150deg,${game?.c1 || '#ff8a1f'},${game?.c2 || '#4a0e8f'})`;
+
+  const readyToExit = pullProgress >= 0.86;
+  const pullPx = Math.round(pullProgress * maxPullRef.current);
 
   return (
     <>
@@ -82,15 +196,23 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
           <div id="lmsg" className="on">
             Nenhum arquivo de jogo encontrado neste slot.
             <br />
-            Coloque arquivos <b>.swf</b> ou <b>.html</b> na pasta <b>jogos/</b> e imagens com o mesmo
-            nome em <b>covers/</b> e <b>backgrounds/</b>.
+            Coloque ROMs (<b>GBA, SNES, N64, NDS, PS1, PSP, Mega Drive, NES</b>), <b>.swf</b> ou{' '}
+            <b>.html</b> na pasta <b>jogos/</b> e imagens com o mesmo nome em <b>covers/</b> e{' '}
+            <b>backgrounds/</b>.
           </div>
         )}
       </div>
 
       {playOpen && game && (
         <div id="play" className={`on${playClosing ? ' closing' : ''}`}>
-          {game.swf ? (
+          {game.rom && game.core ? (
+            <iframe
+              id="frame"
+              title={game.name}
+              srcDoc={buildEmulatorSrcdoc(game.rom, game.core, game.name)}
+              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+            />
+          ) : game.swf ? (
             <iframe
               id="frame"
               title={game.name}
@@ -105,17 +227,53 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
             />
           )}
-          <button
-            type="button"
-            id="psfloat"
-            aria-label="Sair do jogo"
-            onClick={() => {
-              unlockAudio();
-              onExitPlay();
-            }}
+
+          {dragging && (
+            <div
+              className="ps-pull-shield"
+              aria-hidden="true"
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
+            />
+          )}
+
+          <div
+            className={`ps-pull-wrap${dragging ? ' dragging' : ''}${readyToExit ? ' ready' : ''}`}
+            style={{ '--pull': pullProgress } as React.CSSProperties}
           >
-            PS
-          </button>
+            <div
+              className="ps-pull-curtain"
+              aria-hidden="true"
+              style={{ height: `${pullPx}px` }}
+            >
+              <div className="ps-pull-status">
+                <strong>{readyToExit ? 'Solte para sair' : 'Puxe até o fim para sair'}</strong>
+                <span>{game.name}</span>
+              </div>
+              <div className="ps-pull-track">
+                <i style={{ width: `${Math.round(pullProgress * 100)}%` }} />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              id="psfloat"
+              className={`ps-pull-tab${showTapHint ? ' hint' : ''}${readyToExit ? ' ready' : ''}`}
+              aria-label="Puxe até o fim para sair do jogo"
+              style={{ transform: `translateX(-50%) translateY(${pullPx}px)` }}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
+              onKeyDown={handleKeyDown}
+            >
+              <span className="ps-pull-grip" aria-hidden="true" />
+              {showTapHint && !dragging && (
+                <span className="ps-pull-hint">Puxe para sair</span>
+              )}
+            </button>
+          </div>
         </div>
       )}
     </>

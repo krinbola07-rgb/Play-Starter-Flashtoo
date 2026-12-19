@@ -10,7 +10,18 @@ type SoundKey =
   | 'exitGame'
   | 'tick';
 
+export type MusicDuckMode = 'full' | 'soft' | 'low' | 'muted';
+
 const BASE_URL = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+const MUSIC_URL = `${BASE_URL}assets/aistudio/Console_Reveal_2dce69e1.mp3`;
+const MUSIC_MAX_GAIN = 0.68;
+
+const MUSIC_DUCK_FACTORS: Record<MusicDuckMode, number> = {
+  full: 1,
+  soft: 0.48,
+  low: 0.18,
+  muted: 0,
+};
 
 const SOUND_URLS: Record<SoundKey, string> = {
   move: `${BASE_URL}assets/aistudio/Hover_game_Play_Stat__2-1797635494991_cb935abe.mp3`,
@@ -44,10 +55,29 @@ const SOUND_COOLDOWNS_MS: Partial<Record<SoundKey, number>> = {
   error: 140,
 };
 
+const SOUND_DUCK_EFFECTS: Partial<Record<SoundKey, { factor: number; ms: number }>> = {
+  startGame: { factor: 0.2, ms: 1500 },
+  login: { factor: 0.38, ms: 1200 },
+  exitGame: { factor: 0.36, ms: 1100 },
+  notify: { factor: 0.55, ms: 900 },
+};
+
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
 let soundVolume = 70;
 let preloadStarted = false;
+
+let musicEl: HTMLAudioElement | null = null;
+let musicEnabled = true;
+let musicVolume = 45;
+let musicDuckMode: MusicDuckMode = 'full';
+let musicTabHidden = false;
+let musicTransientFactor = 1;
+let musicTransientTimer: ReturnType<typeof setTimeout> | undefined;
+let musicRampRaf = 0;
+let musicCurrentVol = 0;
+let musicLastTick = 0;
+let musicGestureUnlocked = false;
 
 const rawBuffers = new Map<SoundKey, ArrayBuffer>();
 const decodedBuffers = new Map<SoundKey, AudioBuffer>();
@@ -109,12 +139,135 @@ if (typeof window !== 'undefined') {
   preloadSounds();
 }
 
+function getMusicElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!musicEl) {
+    try {
+      const el = new Audio(MUSIC_URL);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      musicEl = el;
+    } catch {
+      return null;
+    }
+  }
+  return musicEl;
+}
+
+function getMusicTargetVolume(): number {
+  if (!musicEnabled || musicTabHidden || musicVolume <= 0) return 0;
+  const modeFactor = MUSIC_DUCK_FACTORS[musicDuckMode];
+  if (modeFactor <= 0) return 0;
+  const raw = (musicVolume / 100) * MUSIC_MAX_GAIN * modeFactor * musicTransientFactor;
+  return Math.max(0, Math.min(1, raw));
+}
+
+function ensureMusicPlaying(): void {
+  const el = getMusicElement();
+  if (!el || !el.paused) return;
+  if (getMusicTargetVolume() <= 0.001) return;
+  void el
+    .play()
+    .then(() => {
+      musicGestureUnlocked = true;
+      scheduleMusicRamp();
+    })
+    .catch(() => {
+      // Autoplay blocked until user gesture; will retry on next unlockAudio()
+    });
+}
+
+function scheduleMusicRamp(): void {
+  if (typeof window === 'undefined') return;
+  if (musicRampRaf) return;
+  musicLastTick = performance.now();
+
+  const step = (now: number) => {
+    const dt = Math.min(0.1, Math.max(0.001, (now - musicLastTick) / 1000));
+    musicLastTick = now;
+
+    const el = getMusicElement();
+    const target = getMusicTargetVolume();
+
+    if (!el) {
+      musicRampRaf = 0;
+      return;
+    }
+
+    const lowering = target < musicCurrentVol;
+    // Duck down quickly for crisp console feel, swell back up smoothly
+    const rate = lowering ? 5.2 : 1.75;
+    const alpha = 1 - Math.exp(-rate * dt);
+    musicCurrentVol += (target - musicCurrentVol) * alpha;
+
+    if (Math.abs(target - musicCurrentVol) < 0.003) {
+      musicCurrentVol = target;
+      el.volume = Math.max(0, Math.min(1, musicCurrentVol));
+      if (target <= 0 && !el.paused) {
+        el.pause();
+      }
+      musicRampRaf = 0;
+      return;
+    }
+
+    el.volume = Math.max(0, Math.min(1, musicCurrentVol));
+    musicRampRaf = window.requestAnimationFrame(step);
+  };
+
+  musicRampRaf = window.requestAnimationFrame(step);
+}
+
+function triggerMusicTransientDuck(factor: number, durationMs: number): void {
+  if (!musicEnabled || musicTabHidden) return;
+  musicTransientFactor = Math.min(musicTransientFactor, factor);
+  if (musicTransientTimer) clearTimeout(musicTransientTimer);
+  scheduleMusicRamp();
+  musicTransientTimer = setTimeout(() => {
+    musicTransientFactor = 1;
+    musicTransientTimer = undefined;
+    scheduleMusicRamp();
+  }, durationMs);
+}
+
 export function configureAudio(enabled: boolean, volume: number): void {
   soundEnabled = enabled;
   soundVolume = Math.max(0, Math.min(100, volume));
 }
 
+export function configureMusic(enabled: boolean, volume: number): void {
+  musicEnabled = enabled;
+  musicVolume = Math.max(0, Math.min(100, volume));
+  if (!enabled || musicVolume <= 0) {
+    scheduleMusicRamp();
+    return;
+  }
+  if (musicGestureUnlocked || !musicTabHidden) {
+    ensureMusicPlaying();
+  }
+  scheduleMusicRamp();
+}
+
+export function setMusicDuckMode(mode: MusicDuckMode): void {
+  if (musicDuckMode === mode) return;
+  musicDuckMode = mode;
+  if (mode !== 'muted' && (musicGestureUnlocked || !musicTabHidden)) {
+    ensureMusicPlaying();
+  }
+  scheduleMusicRamp();
+}
+
+export function setMusicTabHidden(hidden: boolean): void {
+  if (musicTabHidden === hidden) return;
+  musicTabHidden = hidden;
+  if (!hidden && musicGestureUnlocked) {
+    ensureMusicPlaying();
+  }
+  scheduleMusicRamp();
+}
+
 export function unlockAudio(): void {
+  musicGestureUnlocked = true;
   preloadSounds();
   const ctx = getAudioContext();
   if (ctx && ctx.state === 'suspended') {
@@ -123,6 +276,8 @@ export function unlockAudio(): void {
   (Object.keys(SOUND_URLS) as SoundKey[]).forEach((key) => {
     decodePendingBuffer(key);
   });
+  ensureMusicPlaying();
+  scheduleMusicRamp();
 }
 
 function playSoundAsset(key: SoundKey, volumeOverride?: number): void {
@@ -140,6 +295,11 @@ function playSoundAsset(key: SoundKey, volumeOverride?: number): void {
 
   const vol = Math.max(0, Math.min(1, (effectiveVol / 100) * SOUND_GAINS[key]));
   if (vol <= 0) return;
+
+  const duck = SOUND_DUCK_EFFECTS[key];
+  if (duck) {
+    triggerMusicTransientDuck(duck.factor, duck.ms);
+  }
 
   preloadSounds();
   const ctx = getAudioContext();

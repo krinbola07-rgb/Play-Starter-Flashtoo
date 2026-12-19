@@ -89,3 +89,34 @@ test('applies optional metadata overrides and cleans underscores in titles', () 
   assert.equal(games[0].name, 'Super Drift 99');
   assert.equal(games[0].desc, 'Corrida clássica em Flash.');
 });
+
+test('matches retro ROM files with automatic core detection and jogos.json core override', () => {
+  const games = matchGameAssets(
+    ['Pokemon Emerald.gba', 'God of War.iso', 'setup.exe'],
+    ['Pokemon Emerald.png'],
+    [],
+    {
+      'God of War': {
+        core: 'psp',
+        name: 'God of War PSP',
+      },
+    }
+  );
+
+  assert.equal(games.length, 2);
+
+  const gba = games.find((g) => g.baseName === 'Pokemon Emerald');
+  assert.ok(gba);
+  assert.equal(gba.kind, 'rom');
+  assert.equal(gba.core, 'gba');
+  assert.equal(gba.platformLabel, 'GBA');
+  assert.equal(gba.rom, 'jogos/Pokemon%20Emerald.gba');
+  assert.equal(gba.cover, 'covers/Pokemon%20Emerald.png');
+
+  const psp = games.find((g) => g.baseName === 'God of War');
+  assert.ok(psp);
+  assert.equal(psp.kind, 'rom');
+  assert.equal(psp.core, 'psp');
+  assert.equal(psp.platformLabel, 'PSP');
+  assert.equal(psp.name, 'God of War PSP');
+});

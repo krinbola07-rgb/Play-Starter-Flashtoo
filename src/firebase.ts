@@ -119,6 +119,8 @@ function notifyAuthListeners(user: User | null): void {
 }
 
 const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
@@ -376,21 +378,58 @@ export function switchToGuestSession(): void {
   notifyAuthListeners(null);
 }
 
+export function formatAuthErrorMessage(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/unauthorized-domain') {
+    const isAiStudioHost = /\.run\.app$/i.test(host);
+    if (isAiStudioHost) {
+      return `Este endereço (${host}) ainda não está autorizado para login Google neste projeto Firebase. Confirme a configuração do Firebase aqui no AI Studio para liberar o login.`;
+    }
+    return `Domínio "${host}" não autorizado no Firebase Auth. Adicione "${host}" em Authentication → Settings → Authorized domains no Firebase Console.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'O navegador bloqueou a janela de login. Libere pop-ups para este site ou abra em uma guia normal (fora de navegador interno).';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'A janela de login foi fechada antes de concluir.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'O navegador bloqueou cookies/armazenamento necessários para o login Google. Tente abrir no Chrome ou Safari fora do modo anônimo.';
+  }
+  if (code === 'auth/internal-error') {
+    return 'Erro interno ao abrir o login Google. Tente abrir o site em uma aba normal do navegador (sem iframe).';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'Esta conta foi desativada no Firebase.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Falha de conexão com a internet ao tentar entrar.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Login com Google não está ativado no Firebase Authentication.';
+  }
+  return code
+    ? `Não foi possível conectar a conta (${code}).`
+    : 'Não foi possível conectar com a conta de e-mail. Tente novamente.';
+}
+
 export async function signInWithEmailGoogle(): Promise<User> {
   const usedLiveApps = new Set<string>();
   const existingMap = loadSessionAppMap(localStorage);
   const candidateAppNames = Array.from(
     new Set([DEFAULT_APP_NAME, ...Object.values(existingMap)])
   );
-  await Promise.all(
-    candidateAppNames.map(async (name) => {
-      const b = getOrCreateSessionBundle(name);
-      await b.auth.authStateReady().catch(() => {});
-      if (b.auth.currentUser) {
-        usedLiveApps.add(name);
-      }
-    })
-  );
+  for (const name of candidateAppNames) {
+    const b = getOrCreateSessionBundle(name);
+    if (b.auth.currentUser) {
+      usedLiveApps.add(name);
+    }
+  }
 
   const slotAppName = allocateSlotAppName(usedLiveApps);
   const targetBundle = getOrCreateSessionBundle(slotAppName);

@@ -3,6 +3,8 @@ import type { SettingsState } from '../types/ps';
 export const DEF_SETTINGS: SettingsState = {
   sound: true,
   vol: 70,
+  music: true,
+  musicVol: 45,
   theme: 0,
   anim: true,
   clock: true,

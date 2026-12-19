@@ -25,7 +25,10 @@ export function getStorageScope(uid?: string | null): string {
   return clean ? `u_${clean}` : 'guest';
 }
 
-export function scopedKey(base: 'ps_set' | 'ps_photo' | 'ps_avatar', scope: string): string {
+export function scopedKey(
+  base: 'ps_set' | 'ps_photo' | 'ps_avatar' | 'ps_banner',
+  scope: string
+): string {
   return `${base}::${scope || 'guest'}`;
 }
 
@@ -88,7 +91,7 @@ export function saveScopedSettings(
 
 export function loadScopedAsset(
   storage: StorageLike,
-  base: 'ps_photo' | 'ps_avatar',
+  base: 'ps_photo' | 'ps_avatar' | 'ps_banner',
   scope: string
 ): string {
   try {
@@ -100,7 +103,7 @@ export function loadScopedAsset(
 
 export function saveScopedAsset(
   storage: StorageLike,
-  base: 'ps_photo' | 'ps_avatar',
+  base: 'ps_photo' | 'ps_avatar' | 'ps_banner',
   scope: string,
   value: string
 ): boolean {

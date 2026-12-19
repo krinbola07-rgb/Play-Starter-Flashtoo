@@ -26,6 +26,31 @@ const MIME_TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
   '.wasm': 'application/wasm',
+  '.gba': 'application/octet-stream',
+  '.gb': 'application/octet-stream',
+  '.gbc': 'application/octet-stream',
+  '.sfc': 'application/octet-stream',
+  '.smc': 'application/octet-stream',
+  '.nes': 'application/octet-stream',
+  '.n64': 'application/octet-stream',
+  '.z64': 'application/octet-stream',
+  '.v64': 'application/octet-stream',
+  '.nds': 'application/octet-stream',
+  '.md': 'application/octet-stream',
+  '.gen': 'application/octet-stream',
+  '.smd': 'application/octet-stream',
+  '.sms': 'application/octet-stream',
+  '.gg': 'application/octet-stream',
+  '.iso': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.cue': 'application/octet-stream',
+  '.chd': 'application/octet-stream',
+  '.pbp': 'application/octet-stream',
+  '.img': 'application/octet-stream',
+  '.cso': 'application/octet-stream',
+  '.pce': 'application/octet-stream',
+  '.a26': 'application/octet-stream',
+  '.zip': 'application/zip',
 };
 
 function serveStaticFolder(
@@ -72,7 +97,9 @@ function serveStaticFolder(
       }
 
       const ext = path.extname(finalPath).toLowerCase();
+      const stat = fs.statSync(finalPath);
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+      res.setHeader('Content-Length', String(stat.size));
       res.setHeader('Cache-Control', 'no-cache');
       fs.createReadStream(finalPath).pipe(res);
       return true;

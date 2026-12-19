@@ -12,7 +12,15 @@ interface TileRowProps {
   artRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
 }
 
-const SYS_ICONS: Record<'web' | 'per' | 'cfg' | 'prof' | 'news', React.ReactNode> = {
+const SYS_ICONS: Record<'web' | 'per' | 'cfg' | 'prof' | 'news' | 'lib', React.ReactNode> = {
+  lib: (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="10" y="10" width="18" height="18" fill="rgba(255,255,255,0.14)" stroke="currentColor" strokeWidth="4.2" />
+      <rect x="36" y="10" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="4.2" />
+      <rect x="10" y="36" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="4.2" />
+      <rect x="36" y="36" width="18" height="18" fill="rgba(255,255,255,0.14)" stroke="currentColor" strokeWidth="4.2" />
+    </svg>
+  ),
   news: (
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <path
@@ -207,6 +215,16 @@ export const TileRow: React.FC<TileRowProps> = ({
                   style={{ background: artBg }}
                 >
                   {!it.cover && <span className="ini">{initials || 'PS'}</span>}
+                  {it.favorite && (
+                    <span className="ps-tile-fav" aria-label="Favorito" title="Favorito">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M12 2.6l2.9 6.06 6.68.9-4.88 4.68 1.2 6.62L12 17.65l-5.9 3.21 1.2-6.62-4.88-4.68 6.68-.9z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                    </span>
+                  )}
                   {it.badge && <span className="ps-tile-badge">{it.badge}</span>}
                 </div>
               )}

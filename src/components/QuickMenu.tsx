@@ -1,6 +1,7 @@
 import React from 'react';
 import { unlockAudio } from '../lib/psAudio';
 import type { MenuOption } from '../types/ps';
+import { Ps4CircleGlyph, Ps4CrossGlyph, Ps4RowIcon } from './Ps4Icons';
 
 interface QuickMenuProps {
   open: boolean;
@@ -33,7 +34,10 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
       aria-label={title}
     >
       <div id="optp">
-        <h3 id="opttitle">{title}</h3>
+        <div className="ps4-qm-head">
+          <span className="ps4-qm-ps">PS</span>
+          <h3 id="opttitle">{title}</h3>
+        </div>
         <div id="optlist">
           {items.map((it, i) => (
             <button
@@ -49,8 +53,11 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
                 onSelectItem(i);
               }}
             >
-              <span>
-                {it.label}
+              <span className="qi-ico sm" aria-hidden="true">
+                <Ps4RowIcon name={it.iconName || 'default'} />
+              </span>
+              <span className="qi-copy">
+                <span className="qi-label">{it.label}</span>
                 {it.sub && <em>{it.sub}</em>}
               </span>
               {typeof it.on === 'boolean' && (
@@ -69,6 +76,16 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
               )}
             </button>
           ))}
+        </div>
+        <div className="ps4-qm-foot" aria-hidden="true">
+          <span className="ps4-hint-item">
+            <Ps4CrossGlyph className="ps4-hint-glyph" />
+            <span>Confirmar</span>
+          </span>
+          <span className="ps4-hint-item">
+            <Ps4CircleGlyph className="ps4-hint-glyph" />
+            <span>Fechar</span>
+          </span>
         </div>
       </div>
     </div>

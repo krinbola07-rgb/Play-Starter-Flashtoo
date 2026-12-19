@@ -61,9 +61,49 @@ service cloud.firestore {
         || (exists(abFollow) && exists(baFollow));
     }
 
+    function isSafePhotoUrl(url) {
+      return url is string
+        && url.size() <= 512
+        && url.matches('^https://[^"\'();\\\\\\s]+$');
+    }
+
+    function isValidPrivacy(p) {
+      return p is map
+        && p.keys().hasOnly([
+          'showPlayedGames',
+          'showPlayTime',
+          'showFollowers',
+          'showFriends',
+          'showFollowing',
+          'showProfileViews',
+          'discoverableByEmail',
+          'showActivityStatus'
+        ])
+        && (!('showPlayedGames' in p) || p.showPlayedGames is bool)
+        && (!('showPlayTime' in p) || p.showPlayTime is bool)
+        && (!('showFollowers' in p) || p.showFollowers is bool)
+        && (!('showFriends' in p) || p.showFriends is bool)
+        && (!('showFollowing' in p) || p.showFollowing is bool)
+        && (!('showProfileViews' in p) || p.showProfileViews is bool)
+        && (!('discoverableByEmail' in p) || p.discoverableByEmail is bool)
+        && (!('showActivityStatus' in p) || p.showActivityStatus is bool);
+    }
+
+    function isNameCooldownSatisfied() {
+      return incoming().accountName == existing().accountName
+        || (
+          'lastNameChangeAt' in incoming()
+          && incoming().lastNameChangeAt == request.time
+          && (
+            !('lastNameChangeAt' in existing())
+            || request.time >= existing().lastNameChangeAt + duration.value(7, 'd')
+          )
+        );
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'accountName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'accountName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'accountName', 'photoUrl', 'lastNameChangeAt', 'createdAt', 'updatedAt'])
         && data.uid is string
         && data.uid.size() >= 1
         && data.uid.size() <= 128
@@ -77,7 +117,8 @@ service cloud.firestore {
         && data.accountName is string
         && data.accountName.size() >= 1
         && data.accountName.size() <= 32
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 512))
+        && (!('photoUrl' in data) || isSafePhotoUrl(data.photoUrl))
+        && (!('lastNameChangeAt' in data) || data.lastNameChangeAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -105,6 +146,8 @@ service cloud.firestore {
           'currentGame',
           'followersCount',
           'followingCount',
+          'privacy',
+          'lastNameChangeAt',
           'isPublic',
           'createdAt',
           'updatedAt'
@@ -115,7 +158,9 @@ service cloud.firestore {
         && data.accountName.size() >= 1
         && data.accountName.size() <= 32
         && (!('maskedEmail' in data) || (data.maskedEmail is string && data.maskedEmail.size() >= 3 && data.maskedEmail.size() <= 254))
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 512))
+        && (!('photoUrl' in data) || isSafePhotoUrl(data.photoUrl))
+        && (!('privacy' in data) || isValidPrivacy(data.privacy))
+        && (!('lastNameChangeAt' in data) || data.lastNameChangeAt is timestamp)
         && isValidBio(data.bio)
         && data.status is string
         && data.status in ['online', 'playing', 'offline']
@@ -212,6 +257,7 @@ service cloud.firestore {
           'actorName',
           'type',
           'messagePreview',
+          'recentMessages',
           'chatId',
           'read',
           'createdAt',
@@ -228,6 +274,7 @@ service cloud.firestore {
         && data.type in ['message', 'friend_accepted', 'friend_removed', 'friend_request', 'profile_view']
         && data.messagePreview is string
         && data.messagePreview.size() <= 140
+        && (!('recentMessages' in data) || (data.recentMessages is list && data.recentMessages.size() <= 8))
         && data.chatId is string
         && data.chatId.size() <= 260
         && data.read is bool
@@ -248,7 +295,7 @@ service cloud.firestore {
         && data.viewerName is string
         && data.viewerName.size() >= 1
         && data.viewerName.size() <= 32
-        && (!('viewerPhotoUrl' in data) || (data.viewerPhotoUrl is string && data.viewerPhotoUrl.size() <= 512))
+        && (!('viewerPhotoUrl' in data) || isSafePhotoUrl(data.viewerPhotoUrl))
         && data.isPublic is bool
         && data.isPublic == true
         && data.viewedAt is timestamp;
@@ -293,7 +340,8 @@ service cloud.firestore {
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['accountName', 'photoUrl', 'updatedAt']);
+        && isNameCooldownSatisfied()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['accountName', 'photoUrl', 'lastNameChangeAt', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -320,6 +368,7 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().followersCount == existing().followersCount
             && isOwnerFollowingDeltaValid()
+            && isNameCooldownSatisfied()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'accountName',
               'maskedEmail',
@@ -328,6 +377,8 @@ service cloud.firestore {
               'status',
               'currentGame',
               'followingCount',
+              'privacy',
+              'lastNameChangeAt',
               'isPublic',
               'updatedAt'
             ])
@@ -500,10 +551,14 @@ service cloud.firestore {
       allow get: if isVerified()
         && isValidId(notifId)
         && (
-          (resource == null && notifId.matches('^pv_[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$'))
+          (resource == null && (
+            notifId.matches('^pv_[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+            || notifId.matches('^msg_[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+            || notifId.matches('^fr_(req|acc|rem)_[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+          ))
           || (resource != null && (
             existing().recipientUid == request.auth.uid
-            || (existing().type == 'profile_view' && existing().actorUid == request.auth.uid)
+            || existing().actorUid == request.auth.uid
           ))
         );
       allow list: if isVerified()
@@ -518,8 +573,11 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/profiles/$(incoming().recipientUid))
         && (
-          incoming().type != 'profile_view'
-          || notifId == 'pv_' + incoming().recipientUid + '_' + incoming().actorUid
+          (incoming().type == 'profile_view' && notifId == 'pv_' + incoming().recipientUid + '_' + incoming().actorUid)
+          || (incoming().type == 'message' && notifId == 'msg_' + incoming().recipientUid + '_' + incoming().actorUid && isFriends(incoming().actorUid, incoming().recipientUid))
+          || (incoming().type == 'friend_request' && notifId == 'fr_req_' + incoming().recipientUid + '_' + incoming().actorUid)
+          || (incoming().type == 'friend_accepted' && notifId == 'fr_acc_' + incoming().recipientUid + '_' + incoming().actorUid)
+          || (incoming().type == 'friend_removed' && notifId == 'fr_rem_' + incoming().recipientUid + '_' + incoming().actorUid)
         );
       allow update: if isVerified()
         && isValidId(notifId)
@@ -541,6 +599,19 @@ service cloud.firestore {
             && incoming().read == false
             && incoming().diff(existing()).affectedKeys().hasOnly(['actorName', 'read', 'updatedAt'])
           )
+          || (
+            existing().actorUid == request.auth.uid
+            && existing().type == 'message'
+            && isFriends(existing().actorUid, existing().recipientUid)
+            && incoming().read == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['actorName', 'messagePreview', 'recentMessages', 'chatId', 'read', 'updatedAt'])
+          )
+          || (
+            existing().actorUid == request.auth.uid
+            && existing().type in ['friend_request', 'friend_accepted', 'friend_removed']
+            && incoming().read == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['actorName', 'messagePreview', 'read', 'updatedAt'])
+          )
         );
       allow delete: if isVerified()
         && isValidId(notifId)
@@ -550,9 +621,12 @@ service cloud.firestore {
     match /profileViews/{viewId} {
       allow get: if isVerified()
         && isValidPairId(viewId)
-        && (resource == null || existing().isPublic == true);
+        && (
+          (resource == null && viewId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$'))
+          || (resource != null && (existing().targetUid == request.auth.uid || existing().viewerUid == request.auth.uid))
+        );
       allow list: if isVerified()
-        && resource.data.isPublic == true;
+        && (resource.data.targetUid == request.auth.uid || resource.data.viewerUid == request.auth.uid);
       allow create: if isVerified()
         && isValidPairId(viewId)
         && isValidProfileView(incoming(), viewId)
@@ -566,6 +640,262 @@ service cloud.firestore {
         && incoming().viewedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['viewerName', 'viewerPhotoUrl', 'viewedAt']);
       allow delete: if false;
+    }
+
+    function isHexColor(v) {
+      return v is string && v.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidGameStat(data, gameId) {
+      return data.keys().hasAll([
+          'gameId',
+          'gameName',
+          'sourceKind',
+          'totalPlayMs',
+          'playCount',
+          'downloadCount',
+          'likesCount',
+          'isPublic',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'gameId',
+          'gameName',
+          'sourceKind',
+          'totalPlayMs',
+          'playCount',
+          'downloadCount',
+          'likesCount',
+          'isPublic',
+          'updatedAt'
+        ])
+        && data.gameId is string
+        && data.gameId == gameId
+        && data.gameName is string
+        && data.gameName.size() >= 1
+        && data.gameName.size() <= 80
+        && data.sourceKind is string
+        && data.sourceKind in ['builtin', 'ugc', 'rom']
+        && data.totalPlayMs is int
+        && data.totalPlayMs >= 0
+        && data.playCount is int
+        && data.playCount >= 0
+        && data.downloadCount is int
+        && data.downloadCount >= 0
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUgcGame(data, gameId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'desc',
+          'category',
+          'authorUid',
+          'authorName',
+          'c1',
+          'c2',
+          'htmlContent',
+          'totalPlayMs',
+          'playCount',
+          'downloadCount',
+          'likesCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'desc',
+          'category',
+          'authorUid',
+          'authorName',
+          'c1',
+          'c2',
+          'htmlContent',
+          'totalPlayMs',
+          'playCount',
+          'downloadCount',
+          'likesCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == gameId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 60
+        && data.desc is string
+        && data.desc.size() >= 1
+        && data.desc.size() <= 240
+        && data.category is string
+        && data.category in ['Arcade', 'Ação', 'Puzzle', 'Retrô', 'Aventura', 'Outro']
+        && data.authorUid is string
+        && isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 32
+        && isHexColor(data.c1)
+        && isHexColor(data.c2)
+        && data.htmlContent is string
+        && data.htmlContent.size() >= 20
+        && data.htmlContent.size() <= 260000
+        && data.totalPlayMs is int
+        && data.totalPlayMs >= 0
+        && data.playCount is int
+        && data.playCount >= 0
+        && data.downloadCount is int
+        && data.downloadCount >= 0
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isUgcLikeDeltaValid(gameId) {
+      let likePath = /databases/$(database)/documents/ugcLikes/$(request.auth.uid + '_' + gameId);
+      let delta = incoming().likesCount - existing().likesCount;
+      return delta == 0
+        || (delta == 1 && !exists(likePath) && existsAfter(likePath))
+        || (delta == -1 && exists(likePath) && !existsAfter(likePath));
+    }
+
+    match /gameStats/{gameId} {
+      allow get: if isValidId(gameId)
+        && (resource == null || existing().isPublic == true);
+      allow list: if resource.data.isPublic == true;
+      allow create: if isVerified()
+        && isValidId(gameId)
+        && isValidGameStat(incoming(), gameId)
+        && incoming().totalPlayMs <= 7200000
+        && incoming().playCount <= 1
+        && incoming().downloadCount <= 1
+        && incoming().likesCount <= 1
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(gameId)
+        && isValidGameStat(incoming(), gameId)
+        && incoming().gameId == existing().gameId
+        && incoming().sourceKind == existing().sourceKind
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'gameName',
+          'totalPlayMs',
+          'playCount',
+          'downloadCount',
+          'likesCount',
+          'updatedAt'
+        ])
+        && incoming().totalPlayMs >= existing().totalPlayMs
+        && incoming().totalPlayMs <= existing().totalPlayMs + 7200000
+        && incoming().playCount >= existing().playCount
+        && incoming().playCount <= existing().playCount + 1
+        && incoming().downloadCount >= existing().downloadCount
+        && incoming().downloadCount <= existing().downloadCount + 1
+        && incoming().likesCount >= existing().likesCount - 1
+        && incoming().likesCount <= existing().likesCount + 1
+        && isUgcLikeDeltaValid(gameId);
+      allow delete: if false;
+    }
+
+    match /ugcGames/{gameId} {
+      allow get: if isValidId(gameId)
+        && (resource == null || existing().isPublic == true);
+      allow list: if resource.data.isPublic == true;
+      allow create: if isVerified()
+        && isValidId(gameId)
+        && isValidUgcGame(incoming(), gameId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().totalPlayMs == 0
+        && incoming().playCount == 0
+        && incoming().downloadCount == 0
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(gameId)
+        && isValidUgcGame(incoming(), gameId)
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().totalPlayMs == existing().totalPlayMs
+            && incoming().playCount == existing().playCount
+            && incoming().downloadCount == existing().downloadCount
+            && incoming().likesCount == existing().likesCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'desc',
+              'category',
+              'c1',
+              'c2',
+              'htmlContent',
+              'updatedAt'
+            ])
+          )
+          || (
+            incoming().title == existing().title
+            && incoming().desc == existing().desc
+            && incoming().category == existing().category
+            && incoming().authorName == existing().authorName
+            && incoming().c1 == existing().c1
+            && incoming().c2 == existing().c2
+            && incoming().htmlContent == existing().htmlContent
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalPlayMs',
+              'playCount',
+              'downloadCount',
+              'likesCount',
+              'updatedAt'
+            ])
+            && incoming().totalPlayMs >= existing().totalPlayMs
+            && incoming().totalPlayMs <= existing().totalPlayMs + 7200000
+            && incoming().playCount >= existing().playCount
+            && incoming().playCount <= existing().playCount + 1
+            && incoming().downloadCount >= existing().downloadCount
+            && incoming().downloadCount <= existing().downloadCount + 1
+            && incoming().likesCount >= existing().likesCount - 1
+            && incoming().likesCount <= existing().likesCount + 1
+            && isUgcLikeDeltaValid(gameId)
+          )
+        );
+      allow delete: if isVerified()
+        && isValidId(gameId)
+        && existing().authorUid == request.auth.uid;
+    }
+
+    match /ugcLikes/{likeId} {
+      allow get: if isVerified()
+        && isValidPairId(likeId)
+        && (
+          (resource == null && likeId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$'))
+          || (resource != null && existing().uid == request.auth.uid)
+        );
+      allow list: if isVerified() && resource.data.uid == request.auth.uid;
+      allow create: if isVerified()
+        && isValidPairId(likeId)
+        && incoming().keys().hasAll(['uid', 'gameId', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'gameId', 'createdAt'])
+        && incoming().uid == request.auth.uid
+        && isValidId(incoming().gameId)
+        && likeId == incoming().uid + '_' + incoming().gameId
+        && exists(/databases/$(database)/documents/ugcGames/$(incoming().gameId))
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidPairId(likeId)
+        && existing().uid == request.auth.uid;
     }
   }
 }

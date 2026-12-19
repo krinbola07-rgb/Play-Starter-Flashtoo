@@ -21,7 +21,6 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
-  Star,
   Trash2,
   User as UserIcon,
   UserCheck,
@@ -59,6 +58,7 @@ import {
   canUsersChat,
   type GuestFriendEntry,
 } from '../lib/guestProfile';
+import { sanitizeCssImageUrl, sanitizePhotoUrl } from '../lib/securityHelpers';
 import {
   type CustomPresence,
   type CustomPresenceMode,
@@ -79,7 +79,6 @@ import type { ProfileNavigationIntent } from './NewsScreen';
 
 type ProfileSection =
   | 'overview'
-  | 'favorites'
   | 'friends'
   | 'requests'
   | 'following'
@@ -96,7 +95,6 @@ interface ProfileScreenProps {
   profileAccent: string;
   playStats: PlayStatsMap;
   games: GameEntry[];
-  favoriteIds?: string[];
   currentStatus: PlayerStatus;
   currentGame: string;
   guestBio: string;
@@ -145,7 +143,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   profileAccent,
   playStats,
   games,
-  favoriteIds = [],
   currentStatus,
   currentGame,
   guestBio,
@@ -169,7 +166,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [noteDraft, setNoteDraft] = useState(customPresence.note);
   const [editingLook, setEditingLook] = useState(false);
-  const [guestSection, setGuestSection] = useState<'overview' | 'favorites' | 'friends' | 'add'>(
+  const [guestSection, setGuestSection] = useState<'overview' | 'friends' | 'add'>(
     'overview'
   );
   const [guestEditingBio, setGuestEditingBio] = useState(false);
@@ -704,18 +701,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           className="ps4p-row-main"
           onClick={() => void handleInspectPerson(person)}
         >
-          <div
-            className="ps4p-row-av"
-            style={
-              person.photoUrl
-                ? { background: `url("${person.photoUrl}") center/cover` }
-                : undefined
-            }
-          >
-            {!person.photoUrl && (
-              <span>{(person.accountName || 'P')[0].toUpperCase()}</span>
-            )}
-          </div>
+          {(() => {
+            const safePersonPhoto = sanitizePhotoUrl(person.photoUrl);
+            return (
+              <div
+                className="ps4p-row-av"
+                style={
+                  safePersonPhoto
+                    ? { background: `url("${safePersonPhoto}") center/cover` }
+                    : undefined
+                }
+              >
+                {!safePersonPhoto && (
+                  <span>{(person.accountName || 'P')[0].toUpperCase()}</span>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="ps4p-row-info">
             <div className="ps4p-row-title">
@@ -843,18 +845,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           className="ps4p-row-main"
           onClick={() => void handleInspectPerson(person)}
         >
-          <div
-            className="ps4p-row-av"
-            style={
-              person.photoUrl
-                ? { background: `url("${person.photoUrl}") center/cover` }
-                : undefined
-            }
-          >
-            {!person.photoUrl && (
-              <span>{(person.accountName || 'P')[0].toUpperCase()}</span>
-            )}
-          </div>
+          {(() => {
+            const safeReqPhoto = sanitizePhotoUrl(person.photoUrl);
+            return (
+              <div
+                className="ps4p-row-av"
+                style={
+                  safeReqPhoto
+                    ? { background: `url("${safeReqPhoto}") center/cover` }
+                    : undefined
+                }
+              >
+                {!safeReqPhoto && (
+                  <span>{(person.accountName || 'P')[0].toUpperCase()}</span>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="ps4p-row-info">
             <div className="ps4p-row-title">
@@ -933,8 +940,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const recentGames = getRecentGames(playStats, 6);
   const totalPlayMs = getTotalPlayTimeMs(playStats);
   const gameById = new Map(games.map((g) => [g.id, g]));
-  const favIdSet = new Set(favoriteIds);
-  const favoriteGames = games.filter((g) => favIdSet.has(g.id));
 
   const getGameInitials = (name: string) =>
     name
@@ -974,101 +979,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     );
   };
 
-  const renderFavoriteGamesSection = (compact = false) => {
-    const displayed = compact ? favoriteGames.slice(0, 4) : favoriteGames;
-    return (
-      <section className="ps4p-section">
-        <div className="ps4p-sec-head">
-          <h2 className="ps4p-sec-title">Jogos favoritos ({favoriteGames.length})</h2>
-          {compact && favoriteGames.length > 0 && (
-            <button
-              type="button"
-              className="ps4p-link-btn"
-              onClick={() => {
-                if (authUser) setSection('favorites');
-                else setGuestSection('favorites');
-              }}
-            >
-              Ver todos ›
-            </button>
-          )}
-        </div>
-
-        {favoriteGames.length === 0 ? (
-          <p className="ps4p-empty">Nenhum jogo favorito ainda.</p>
-        ) : (
-          <div className="ps4p-fav-grid">
-            {displayed.map((g) => {
-              const stat = playStats[g.id];
-              const isFolder = g.kind === 'folder';
-              const meta =
-                stat && stat.totalMs > 0
-                  ? `${g.platformLabel || 'Web'} · ${formatPlayTimePt(stat.totalMs)}`
-                  : g.platformLabel ||
-                    (isFolder ? 'Pasta' : g.kind === 'swf' ? 'Flash' : g.kind === 'rom' ? 'Emulador' : 'Web');
-
-              return (
-                <div key={g.id} className="ps4p-fav-card">
-                  <button
-                    type="button"
-                    className="ps4p-fav-main"
-                    onClick={() => onLaunchGame(g)}
-                    aria-label={isFolder ? `Abrir ${g.name}` : `Jogar ${g.name}`}
-                  >
-                    {renderGameCoverThumb(g.id, g.name, g.cover, g.c1, g.c2, 'ps4p-fav-thumb')}
-                    <div className="ps4p-fav-info">
-                      <strong title={g.name}>{g.name}</strong>
-                      <span>{meta}</span>
-                    </div>
-                  </button>
-                  <div className="ps4p-fav-actions">
-                    <button
-                      type="button"
-                      className="ps4p-btn primary sm"
-                      onClick={() => onLaunchGame(g)}
-                    >
-                      <Play className="ps4p-ico-sm" aria-hidden="true" fill="currentColor" />
-                      <span>{isFolder ? 'Abrir' : 'Jogar'}</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    );
-  };
+  const safeLocalBanner = sanitizeCssImageUrl(localBanner);
+  const safeLocalAvatar = sanitizeCssImageUrl(localAvatar);
+  const safeMyAvatarUrl = sanitizeCssImageUrl(myAvatarUrl);
 
   const bannerBg = (
     <div
-      className={`ps4p-banner${localBanner ? ' has-img' : ''}`}
+      className={`ps4p-banner${safeLocalBanner ? ' has-img' : ''}`}
       style={
-        localBanner ? { backgroundImage: `url("${localBanner}")` } : undefined
+        safeLocalBanner ? { backgroundImage: `url("${safeLocalBanner}")` } : undefined
       }
-      aria-label={localBanner ? 'Banner do perfil' : undefined}
+      aria-label={safeLocalBanner ? 'Banner do perfil' : undefined}
     >
       <div className="ps4p-banner-scrim" />
-    </div>
-  );
-
-  const renderBannerActions = () => (
-    <div className="ps4p-topbar-actions">
-      <button type="button" className="ps4p-btn ghost sm" onClick={onPickBanner}>
-        <ImageIcon className="ps4p-ico-sm" aria-hidden="true" />
-        <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
-      </button>
-      {localBanner && (
-        <button
-          type="button"
-          className="ps4p-icon-btn sm danger"
-          aria-label="Remover banner"
-          title="Remover banner"
-          onClick={onRemoveBanner}
-        >
-          <Trash2 aria-hidden="true" />
-        </button>
-      )}
     </div>
   );
 
@@ -1152,16 +1075,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
 
           <div className="ps4p-look-actions">
-            <button type="button" className="ps4p-btn ghost sm" onClick={onPickBanner}>
+            <button type="button" className="ps4p-btn ps4-cmd sm" onClick={onPickBanner}>
               <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localBanner ? 'Trocar banner' : 'Escolher banner'}</span>
             </button>
-            <button type="button" className="ps4p-btn ghost sm" onClick={onPickAvatar}>
+            {localBanner && (
+              <button type="button" className="ps4p-btn ps4-cmd sm danger" onClick={onRemoveBanner}>
+                <Trash2 className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Remover banner</span>
+              </button>
+            )}
+            <button type="button" className="ps4p-btn ps4-cmd sm" onClick={onPickAvatar}>
               <Camera className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localAvatar ? 'Trocar foto' : 'Escolher foto'}</span>
             </button>
             {localAvatar && (
-              <button type="button" className="ps4p-btn ghost sm danger" onClick={onRemoveAvatar}>
+              <button type="button" className="ps4p-btn ps4-cmd sm danger" onClick={onRemoveAvatar}>
                 <Trash2 className="ps4p-ico-btn" aria-hidden="true" />
                 <span>Remover foto</span>
               </button>
@@ -1312,7 +1241,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <span>Voltar</span>
               </button>
               <div className="ps4p-topbar-right">
-                {renderBannerActions()}
                 <span className="ps4p-screen-label">Perfil</span>
               </div>
             </div>
@@ -1322,21 +1250,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <div
                   className="ps4p-avatar ps4p-avatar-guest"
                   style={
-                    localAvatar ? { background: `url("${localAvatar}") center/cover` } : undefined
+                    safeLocalAvatar ? { background: `url("${safeLocalAvatar}") center/cover` } : undefined
                   }
                 >
-                  {!localAvatar && <Users className="ps4p-avatar-icon" aria-hidden="true" />}
+                  {!safeLocalAvatar && <Users className="ps4p-avatar-icon" aria-hidden="true" />}
                 </div>
-                <button
-                  type="button"
-                  className="ps4p-av-edit"
-                  aria-label="Escolher foto de perfil"
-                  title="Escolher foto de perfil"
-                  onClick={onPickAvatar}
-                >
-                  <Camera aria-hidden="true" />
-                  <span>Foto</span>
-                </button>
               </div>
 
             <div className="ps4p-identity">
@@ -1358,14 +1276,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <button
                   type="button"
                   className="ps4p-count-btn"
-                  onClick={() => setGuestSection('favorites')}
-                >
-                  <b>{favoriteGames.length}</b> Favoritos
-                </button>
-                <span className="ps4p-sep" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  className="ps4p-count-btn"
                   onClick={() => setGuestSection('friends')}
                 >
                   <b>{guestFriends.length}</b> Amigos
@@ -1380,18 +1290,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <div className="ps4p-hero-actions">
               <button
                 type="button"
-                className="ps4p-btn ghost"
-                onClick={() => {
-                  setGuestSection('overview');
-                  setEditingLook((v) => !v);
-                }}
+                className="ps4p-btn ps4-cmd"
+                onClick={onPickAvatar}
               >
-                <Palette className="ps4p-ico-btn" aria-hidden="true" />
-                <span>Aparência</span>
+                <Camera className="ps4p-ico-btn" aria-hidden="true" />
+                <span>{localAvatar ? 'Trocar foto' : 'Foto de perfil'}</span>
               </button>
               <button
                 type="button"
-                className="ps4p-btn ghost"
+                className="ps4p-btn ps4-cmd"
+                onClick={onPickBanner}
+              >
+                <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
+                <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
+              </button>
+              {localBanner && (
+                <button
+                  type="button"
+                  className="ps4p-icon-btn danger"
+                  aria-label="Remover banner"
+                  title="Remover banner"
+                  onClick={onRemoveBanner}
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                className={`ps4p-btn ps4-cmd${guestEditingBio ? ' on' : ''}`}
                 onClick={() => {
                   setGuestBioDraft(guestBio);
                   setGuestBioError('');
@@ -1401,6 +1327,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               >
                 <Pencil className="ps4p-ico-btn" aria-hidden="true" />
                 <span>Editar bio</span>
+              </button>
+              <button
+                type="button"
+                className={`ps4p-btn ps4-cmd${editingLook ? ' on' : ''}`}
+                onClick={() => {
+                  setGuestSection('overview');
+                  setEditingLook((v) => !v);
+                }}
+              >
+                <Palette className="ps4p-ico-btn" aria-hidden="true" />
+                <span>Editar perfil</span>
               </button>
               <button
                 type="button"
@@ -1426,17 +1363,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <LayoutGrid className="ps4p-ico-sm" aria-hidden="true" />
                   <span>Visão Geral</span>
                 </span>
-              </button>
-              <button
-                type="button"
-                className={`ps4p-rail-item${guestSection === 'favorites' ? ' on' : ''}`}
-                onClick={() => setGuestSection('favorites')}
-              >
-                <span className="ps4p-rail-label">
-                  <Star className="ps4p-ico-sm" aria-hidden="true" />
-                  <span>Favoritos</span>
-                </span>
-                <b className="ps4p-rail-num">{favoriteGames.length}</b>
               </button>
               <button
                 type="button"
@@ -1467,10 +1393,26 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <section className="ps4p-section">
                     <div className="ps4p-sec-head">
                       <h2 className="ps4p-sec-title">Sobre mim</h2>
-                      <span className="ps4p-mod-note">
-                        <ShieldCheck className="ps4p-ico-sm" aria-hidden="true" />
-                        Moderação ativa
-                      </span>
+                      <div className="ps4p-sec-tools">
+                        <span className="ps4p-mod-note">
+                          <ShieldCheck className="ps4p-ico-sm" aria-hidden="true" />
+                          Moderação ativa
+                        </span>
+                        {!guestEditingBio && (
+                          <button
+                            type="button"
+                            className="ps4p-btn ps4-cmd sm"
+                            onClick={() => {
+                              setGuestBioDraft(guestBio);
+                              setGuestBioError('');
+                              setGuestEditingBio(true);
+                            }}
+                          >
+                            <Pencil className="ps4p-ico-sm" aria-hidden="true" />
+                            <span>Editar bio</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {guestEditingBio ? (
@@ -1528,7 +1470,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </section>
 
                   {renderCustomizationBlock()}
-                  {renderFavoriteGamesSection(true)}
                   {renderRecentGamesSection()}
 
                   <section className="ps4p-section">
@@ -1564,8 +1505,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </section>
                 </>
               )}
-
-              {guestSection === 'favorites' && renderFavoriteGamesSection(false)}
 
               {guestSection === 'friends' && (
                 <section className="ps4p-section">
@@ -1684,18 +1623,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onClick={() => void handleInspectPerson(chatFriend)}
             >
               <div className={`ps4p-chat-av-wrap st-${chatFriend.status}`}>
-                <div
-                  className="ps4p-chat-av"
-                  style={
-                    chatFriend.photoUrl
-                      ? { background: `url("${chatFriend.photoUrl}") center/cover` }
-                      : undefined
-                  }
-                >
-                  {!chatFriend.photoUrl && (
-                    <span>{(chatFriend.accountName || 'P')[0].toUpperCase()}</span>
-                  )}
-                </div>
+                {(() => {
+                  const safeChatPhoto = sanitizePhotoUrl(chatFriend.photoUrl);
+                  return (
+                    <div
+                      className="ps4p-chat-av"
+                      style={
+                        safeChatPhoto
+                          ? { background: `url("${safeChatPhoto}") center/cover` }
+                          : undefined
+                      }
+                    >
+                      {!safeChatPhoto && (
+                        <span>{(chatFriend.accountName || 'P')[0].toUpperCase()}</span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <i className="ps4p-chat-status-dot" aria-hidden="true" />
               </div>
               <div className="ps4p-chat-peer-info">
@@ -1750,21 +1694,24 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     key={m.id}
                     className={`ps4p-msg${mine ? ' mine' : ' peer'}${showAvatar ? ' with-av' : ''}`}
                   >
-                    {!mine && (
-                      <div
-                        className={`ps4p-msg-av${showAvatar ? '' : ' ghost'}`}
-                        style={
-                          showAvatar && chatFriend.photoUrl
-                            ? { background: `url("${chatFriend.photoUrl}") center/cover` }
-                            : undefined
-                        }
-                        aria-hidden={!showAvatar}
-                      >
-                        {showAvatar && !chatFriend.photoUrl && (
-                          <span>{(chatFriend.accountName || 'P')[0].toUpperCase()}</span>
-                        )}
-                      </div>
-                    )}
+                    {!mine && (() => {
+                      const safeChatMsgPhoto = sanitizePhotoUrl(chatFriend.photoUrl);
+                      return (
+                        <div
+                          className={`ps4p-msg-av${showAvatar ? '' : ' ghost'}`}
+                          style={
+                            showAvatar && safeChatMsgPhoto
+                              ? { background: `url("${safeChatMsgPhoto}") center/cover` }
+                              : undefined
+                          }
+                          aria-hidden={!showAvatar}
+                        >
+                          {showAvatar && !safeChatMsgPhoto && (
+                            <span>{(chatFriend.accountName || 'P')[0].toUpperCase()}</span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div className="ps4p-msg-bubble">
                       <p>{m.text}</p>
                       <span className="ps4p-msg-time">
@@ -1831,43 +1778,70 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
 
             <div className="ps4p-hero">
-            <div
-              className="ps4p-avatar"
-              style={
-                selectedPerson.photoUrl
-                  ? { background: `url("${selectedPerson.photoUrl}") center/cover` }
-                  : undefined
-              }
-            >
-              {!selectedPerson.photoUrl && (
-                <span>{(selectedPerson.accountName || 'P')[0].toUpperCase()}</span>
-              )}
-            </div>
+            {(() => {
+              const safeSelectedPhoto = sanitizePhotoUrl(selectedPerson.photoUrl);
+              return (
+                <div
+                  className="ps4p-avatar"
+                  style={
+                    safeSelectedPhoto
+                      ? { background: `url("${safeSelectedPhoto}") center/cover` }
+                      : undefined
+                  }
+                >
+                  {!safeSelectedPhoto && (
+                    <span>{(selectedPerson.accountName || 'P')[0].toUpperCase()}</span>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="ps4p-identity">
               <h1>{selectedPerson.accountName}</h1>
               <div className="ps4p-meta-line">
-                <span className={`ps4p-status st-${selectedPerson.status}`}>
-                  <i className="ps4p-dot" aria-hidden="true" />
-                  {selectedPerson.status === 'playing' && (
-                    <Gamepad2 className="ps4p-ico-sm" aria-hidden="true" />
-                  )}
-                  <span>
-                    {selectedLoading
-                      ? 'Atualizando...'
-                      : statusLabel(selectedPerson.status, selectedPerson.currentGame)}
-                  </span>
-                </span>
-                <span className="ps4p-sep" aria-hidden="true">·</span>
+                {selectedPerson.privacy?.showActivityStatus !== false ? (
+                  <>
+                    <span className={`ps4p-status st-${selectedPerson.status}`}>
+                      <i className="ps4p-dot" aria-hidden="true" />
+                      {selectedPerson.status === 'playing' && (
+                        <Gamepad2 className="ps4p-ico-sm" aria-hidden="true" />
+                      )}
+                      <span>
+                        {selectedLoading
+                          ? 'Atualizando...'
+                          : statusLabel(selectedPerson.status, selectedPerson.currentGame)}
+                      </span>
+                    </span>
+                    <span className="ps4p-sep" aria-hidden="true">·</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="ps4p-status st-offline">
+                      <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                      <span>Atividade oculta</span>
+                    </span>
+                    <span className="ps4p-sep" aria-hidden="true">·</span>
+                  </>
+                )}
                 <span className={selectedPerson.isFriend ? 'ps4p-rel is-friend' : 'ps4p-rel'}>
                   {selectedPerson.isFriend ? 'Amigo' : relationLabel(selectedPerson)}
                 </span>
               </div>
-              <div className="ps4p-counts">
-                <span><b>{selectedPerson.followersCount}</b> Seguidores</span>
-                <span className="ps4p-sep" aria-hidden="true">·</span>
-                <span><b>{selectedPerson.followingCount}</b> Seguindo</span>
-              </div>
+              {(selectedPerson.privacy?.showFollowers !== false ||
+                selectedPerson.privacy?.showFollowing !== false) && (
+                <div className="ps4p-counts">
+                  {selectedPerson.privacy?.showFollowers !== false && (
+                    <span><b>{selectedPerson.followersCount}</b> Seguidores</span>
+                  )}
+                  {selectedPerson.privacy?.showFollowers !== false &&
+                    selectedPerson.privacy?.showFollowing !== false && (
+                      <span className="ps4p-sep" aria-hidden="true">·</span>
+                    )}
+                  {selectedPerson.privacy?.showFollowing !== false && (
+                    <span><b>{selectedPerson.followingCount}</b> Seguindo</span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="ps4p-hero-actions">
@@ -2005,67 +1979,38 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </p>
               </section>
 
-              <section className="ps4p-section">
-                <h2 className="ps4p-sec-title">Atividade atual</h2>
-                <div className="ps4p-activity-row">
-                  <Gamepad2 className="ps4p-ico-sec" aria-hidden="true" />
-                  <div>
-                    <strong className={`st-${selectedPerson.status}`}>
-                      {statusLabel(selectedPerson.status, selectedPerson.currentGame)}
-                    </strong>
-                    <p>
-                      {selectedPerson.status === 'playing' && selectedPerson.currentGame
-                        ? `Em sessão agora no ${selectedPerson.currentGame}.`
-                        : selectedPerson.status === 'online'
-                        ? 'Disponível no launcher.'
-                        : 'Fora do launcher no momento.'}
-                    </p>
+              {selectedPerson.privacy?.showActivityStatus !== false && (
+                <section className="ps4p-section">
+                  <h2 className="ps4p-sec-title">Atividade atual</h2>
+                  <div className="ps4p-activity-row">
+                    <Gamepad2 className="ps4p-ico-sec" aria-hidden="true" />
+                    <div>
+                      <strong className={`st-${selectedPerson.status}`}>
+                        {statusLabel(selectedPerson.status, selectedPerson.currentGame)}
+                      </strong>
+                      <p>
+                        {selectedPerson.status === 'playing' && selectedPerson.currentGame
+                          ? `Em sessão agora no ${selectedPerson.currentGame}.`
+                          : selectedPerson.status === 'online'
+                          ? 'Disponível no launcher.'
+                          : 'Fora do launcher no momento.'}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </section>
+                </section>
+              )}
 
               <section className="ps4p-section">
                 <div className="ps4p-sec-head">
-                  <h2 className="ps4p-sec-title">Quem analisou este perfil ({selectedViewers.length})</h2>
+                  <h2 className="ps4p-sec-title">Visitas ao perfil</h2>
                   <span className="ps4p-mod-note">
-                    <Eye className="ps4p-ico-sm" aria-hidden="true" />
-                    Público
+                    <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                    Privado
                   </span>
                 </div>
-                {selectedViewers.length === 0 ? (
-                  <p className="ps4p-empty">Ninguém analisou este perfil ainda.</p>
-                ) : (
-                  <div className="ps4p-list">
-                    {selectedViewers.slice(0, 12).map((v) => (
-                      <div key={v.id} className="ps4p-row">
-                        <div className="ps4p-row-main">
-                          <div
-                            className="ps4p-row-av"
-                            style={
-                              v.viewerPhotoUrl
-                                ? { background: `url("${v.viewerPhotoUrl}") center/cover` }
-                                : undefined
-                            }
-                          >
-                            {!v.viewerPhotoUrl && (
-                              <span>{(v.viewerName || 'P')[0].toUpperCase()}</span>
-                            )}
-                          </div>
-                          <div className="ps4p-row-info">
-                            <div className="ps4p-row-title">
-                              <strong>{v.viewerName}</strong>
-                            </div>
-                            <div className="ps4p-row-meta">
-                              <span className="ps4p-status st-offline">
-                                Analisou · {formatRelativeTimePt(v.viewedAtMs)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <p className="ps4p-empty">
+                  A lista de quem visitou este perfil é privada e visível apenas para o dono da conta.
+                </p>
               </section>
             </main>
           </div>
@@ -2103,7 +2048,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <span>Voltar</span>
             </button>
             <div className="ps4p-topbar-right">
-              {renderBannerActions()}
               <span className="ps4p-screen-label">Perfil</span>
             </div>
           </div>
@@ -2113,21 +2057,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div
                 className="ps4p-avatar"
                 style={
-                  myAvatarUrl ? { background: `url("${myAvatarUrl}") center/cover` } : undefined
+                  safeMyAvatarUrl ? { background: `url("${safeMyAvatarUrl}") center/cover` } : undefined
                 }
               >
-                {!myAvatarUrl && <span>{myName[0].toUpperCase()}</span>}
+                {!safeMyAvatarUrl && <span>{myName[0].toUpperCase()}</span>}
               </div>
-              <button
-                type="button"
-                className="ps4p-av-edit"
-                aria-label="Trocar foto de perfil"
-                title="Trocar foto de perfil"
-                onClick={onPickAvatar}
-              >
-                <Camera aria-hidden="true" />
-                <span>Foto</span>
-              </button>
             </div>
 
           <div className="ps4p-identity">
@@ -2155,14 +2089,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <p className="ps4p-status-note">{customPresence.note}</p>
             )}
             <div className="ps4p-counts">
-              <button
-                type="button"
-                className="ps4p-count-btn"
-                onClick={() => setSection('favorites')}
-              >
-                <b>{favoriteGames.length}</b> Favoritos
-              </button>
-              <span className="ps4p-sep" aria-hidden="true">·</span>
               <button
                 type="button"
                 className="ps4p-count-btn"
@@ -2200,22 +2126,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <div className="ps4p-hero-actions">
             <button
               type="button"
-              className="ps4p-btn ghost"
+              className="ps4p-btn ps4-cmd"
+              onClick={onPickAvatar}
+            >
+              <Camera className="ps4p-ico-btn" aria-hidden="true" />
+              <span>{localAvatar ? 'Trocar foto' : 'Foto de perfil'}</span>
+            </button>
+            <button
+              type="button"
+              className="ps4p-btn ps4-cmd"
+              onClick={onPickBanner}
+            >
+              <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
+              <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
+            </button>
+            {localBanner && (
+              <button
+                type="button"
+                className="ps4p-icon-btn danger"
+                aria-label="Remover banner"
+                title="Remover banner"
+                onClick={onRemoveBanner}
+              >
+                <Trash2 aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className={`ps4p-btn ps4-cmd${editingBio ? ' on' : ''}`}
+              onClick={startEditingBio}
+            >
+              <Pencil className="ps4p-ico-btn" aria-hidden="true" />
+              <span>Editar bio</span>
+            </button>
+            <button
+              type="button"
+              className={`ps4p-btn ps4-cmd${editingLook ? ' on' : ''}`}
               onClick={() => {
                 setSection('overview');
                 setEditingLook((v) => !v);
               }}
             >
               <Palette className="ps4p-ico-btn" aria-hidden="true" />
-              <span>Aparência</span>
-            </button>
-            <button
-              type="button"
-              className="ps4p-btn ghost"
-              onClick={startEditingBio}
-            >
-              <Pencil className="ps4p-ico-btn" aria-hidden="true" />
-              <span>Editar bio</span>
+              <span>Editar perfil</span>
             </button>
             <button
               type="button"
@@ -2242,17 +2195,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <LayoutGrid className="ps4p-ico-sm" aria-hidden="true" />
                 <span>Visão Geral</span>
               </span>
-            </button>
-            <button
-              type="button"
-              className={`ps4p-rail-item${section === 'favorites' ? ' on' : ''}`}
-              onClick={() => setSection('favorites')}
-            >
-              <span className="ps4p-rail-label">
-                <Star className="ps4p-ico-sm" aria-hidden="true" />
-                <span>Favoritos</span>
-              </span>
-              <b className="ps4p-rail-num">{favoriteGames.length}</b>
             </button>
             <button
               type="button"
@@ -2322,10 +2264,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <section className="ps4p-section">
                   <div className="ps4p-sec-head">
                     <h2 className="ps4p-sec-title">Sobre mim</h2>
-                    <span className="ps4p-mod-note">
-                      <ShieldCheck className="ps4p-ico-sm" aria-hidden="true" />
-                      Moderação ativa
-                    </span>
+                    <div className="ps4p-sec-tools">
+                      <span className="ps4p-mod-note">
+                        <ShieldCheck className="ps4p-ico-sm" aria-hidden="true" />
+                        Moderação ativa
+                      </span>
+                      {!editingBio && (
+                        <button
+                          type="button"
+                          className="ps4p-btn ps4-cmd sm"
+                          onClick={startEditingBio}
+                        >
+                          <Pencil className="ps4p-ico-sm" aria-hidden="true" />
+                          <span>Editar bio</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {editingBio ? (
@@ -2384,7 +2338,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </section>
 
                 {renderCustomizationBlock()}
-                {renderFavoriteGamesSection(true)}
                 {renderRecentGamesSection()}
 
                 <section className="ps4p-section">
@@ -2456,26 +2409,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <div className="ps4p-sec-head">
                     <h2 className="ps4p-sec-title">Quem analisou seu perfil ({myViewers.length})</h2>
                     <span className="ps4p-mod-note">
-                      <Eye className="ps4p-ico-sm" aria-hidden="true" />
-                      Público
+                      <Lock className="ps4p-ico-sm" aria-hidden="true" />
+                      Só você vê
                     </span>
                   </div>
                   {myViewers.length === 0 ? (
                     <p className="ps4p-empty">Ninguém analisou seu perfil ainda.</p>
                   ) : (
                     <div className="ps4p-list">
-                      {myViewers.slice(0, 8).map((v) => (
+                      {myViewers.slice(0, 8).map((v) => {
+                        const safeViewerPhoto = sanitizePhotoUrl(v.viewerPhotoUrl);
+                        return (
                         <div key={v.id} className="ps4p-row">
                           <div className="ps4p-row-main">
                             <div
                               className="ps4p-row-av"
                               style={
-                                v.viewerPhotoUrl
-                                  ? { background: `url("${v.viewerPhotoUrl}") center/cover` }
+                                safeViewerPhoto
+                                  ? { background: `url("${safeViewerPhoto}") center/cover` }
                                   : undefined
                               }
                             >
-                              {!v.viewerPhotoUrl && (
+                              {!safeViewerPhoto && (
                                 <span>{(v.viewerName || 'P')[0].toUpperCase()}</span>
                               )}
                             </div>
@@ -2491,14 +2446,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                             </div>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </section>
               </>
             )}
-
-            {section === 'favorites' && renderFavoriteGamesSection(false)}
 
             {section === 'requests' && (
               <section className="ps4p-section">

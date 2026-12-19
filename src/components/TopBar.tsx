@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { maskEmail } from '../lib/maskEmail';
-import { unlockAudio } from '../lib/psAudio';
+import { unlockAudio, playOkSound } from '../lib/psAudio';
+import { sanitizeCssImageUrl } from '../lib/securityHelpers';
+import { formatBadgeCount } from '../lib/socialHelpers';
+import {
+  Ps4BrowserGlobeIcon,
+  Ps4LibraryIcon,
+  Ps4SettingsToolboxIcon,
+  Ps4StoreIcon,
+  Ps4ThemesBrushIcon,
+  Ps4WhatsNewIcon,
+} from './Ps4Icons';
 
 interface TopBarProps {
   playerName: string;
@@ -10,7 +20,14 @@ interface TopBarProps {
   statusColor?: string;
   statusLabel?: string;
   statusNote?: string;
+  unreadCount?: number;
   onUserClick: () => void;
+  onOpenStore?: () => void;
+  onOpenNews?: () => void;
+  onOpenLibrary?: () => void;
+  onOpenWeb?: () => void;
+  onOpenPersonalize?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -21,7 +38,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   statusColor,
   statusLabel,
   statusNote,
+  unreadCount = 0,
   onUserClick,
+  onOpenStore,
+  onOpenNews,
+  onOpenLibrary,
+  onOpenWeb,
+  onOpenPersonalize,
+  onOpenSettings,
 }) => {
   const [logoOpen, setLogoOpen] = useState(false);
   const [clockText, setClockText] = useState(() =>
@@ -40,6 +64,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const subtitle = statusNote
     ? statusNote
     : maskedEmail || statusLabel || 'Sem e-mail conectado';
+  const newsBadge = formatBadgeCount(unreadCount);
 
   return (
     <header id="top">
@@ -56,6 +81,101 @@ export const TopBar: React.FC<TopBarProps> = ({
         <span className="ps">PS</span>
         <span className="full">Player Starter</span>
       </button>
+
+      <nav className="ps4-func-bar" aria-label="Área de funções do sistema">
+        {onOpenStore && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Play Store"
+            aria-label="Play Store"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenStore();
+            }}
+          >
+            <Ps4StoreIcon />
+          </button>
+        )}
+        {onOpenNews && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Novidades"
+            aria-label="Novidades"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenNews();
+            }}
+          >
+            <Ps4WhatsNewIcon />
+            {newsBadge && <span className="ps4-func-badge">{newsBadge}</span>}
+          </button>
+        )}
+        {onOpenLibrary && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Biblioteca"
+            aria-label="Biblioteca"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenLibrary();
+            }}
+          >
+            <Ps4LibraryIcon />
+          </button>
+        )}
+        {onOpenWeb && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Navegador de Internet"
+            aria-label="Navegador de Internet"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenWeb();
+            }}
+          >
+            <Ps4BrowserGlobeIcon />
+          </button>
+        )}
+        {onOpenPersonalize && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Temas e Personalizar"
+            aria-label="Temas e Personalizar"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenPersonalize();
+            }}
+          >
+            <Ps4ThemesBrushIcon />
+          </button>
+        )}
+        {onOpenSettings && (
+          <button
+            type="button"
+            className="ps4-func-btn"
+            title="Configurações"
+            aria-label="Configurações"
+            onClick={() => {
+              unlockAudio();
+              playOkSound();
+              onOpenSettings();
+            }}
+          >
+            <Ps4SettingsToolboxIcon />
+          </button>
+        )}
+      </nav>
+
       <div id="user">
         <button
           type="button"
@@ -73,13 +193,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           }
         >
           <div className="av-wrap">
-            <div
-              className="av"
-              id="avatar"
-              style={avatar ? { background: `url("${avatar}") center/cover` } : undefined}
-            >
-              {avatar ? '' : (playerName[0] || 'P').toUpperCase()}
-            </div>
+            {(() => {
+              const safeAvatar = sanitizeCssImageUrl(avatar);
+              return (
+                <div
+                  className="av"
+                  id="avatar"
+                  style={safeAvatar ? { background: `url("${safeAvatar}") center/cover` } : undefined}
+                >
+                  {safeAvatar ? '' : (playerName[0] || 'P').toUpperCase()}
+                </div>
+              );
+            })()}
             {statusColor && (
               <i
                 className="av-dot"

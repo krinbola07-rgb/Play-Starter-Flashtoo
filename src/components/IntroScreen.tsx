@@ -5,6 +5,7 @@ import type { SavedAccountSlot } from '../lib/accountStorage';
 import { maskEmail } from '../lib/maskEmail';
 import { playMoveSound, playOkSound, unlockAudio } from '../lib/psAudio';
 import { formatBadgeCount } from '../lib/socialHelpers';
+import { sanitizeCssImageUrl } from '../lib/securityHelpers';
 
 interface IntroScreenProps {
   visible: boolean;
@@ -154,7 +155,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       <header className="ps4-intro-top">
         <div className="ps4-brand">
           <span className="lg">PS</span>
-          <span className="ps4-brand-name">PLAYER STAR TER</span>
+          <span className="ps4-brand-name">PLAYER STARTER</span>
         </div>
         <div className="ps4-intro-clock">{clockText}</div>
       </header>
@@ -178,16 +179,21 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <h1 className="ps4-heading">Escolha o nome do seu perfil</h1>
 
             <div className="ps4-profile-editor">
-              <div
-                className="ps4-avatar-box ps4-avatar-profile"
-                style={
-                  activeAvatar
-                    ? { background: `url("${activeAvatar}") center/cover` }
-                    : undefined
-                }
-              >
-                {!activeAvatar && <span className="ps4-avatar-letter">{previewLetter}</span>}
-              </div>
+              {(() => {
+                const safeActiveAvatar = sanitizeCssImageUrl(activeAvatar);
+                return (
+                  <div
+                    className="ps4-avatar-box ps4-avatar-profile"
+                    style={
+                      safeActiveAvatar
+                        ? { background: `url("${safeActiveAvatar}") center/cover` }
+                        : undefined
+                    }
+                  >
+                    {!safeActiveAvatar && <span className="ps4-avatar-letter">{previewLetter}</span>}
+                  </div>
+                );
+              })()}
 
               <div className="ps4-profile-fields">
                 <label htmlFor="intro-account-name" className="ps4-field-label">
@@ -267,15 +273,18 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                         void onSelectSavedAccount(slot);
                       }}
                     >
-                      <div
-                        className="ps4-avatar-box ps4-avatar-profile"
-                        style={
-                          displayAvatar
-                            ? { background: `url("${displayAvatar}") center/cover` }
-                            : undefined
-                        }
-                      >
-                        {!displayAvatar && <span className="ps4-avatar-letter">{letter}</span>}
+                      {(() => {
+                        const safeDisplayAvatar = sanitizeCssImageUrl(displayAvatar);
+                        return (
+                          <div
+                            className="ps4-avatar-box ps4-avatar-profile"
+                            style={
+                              safeDisplayAvatar
+                                ? { background: `url("${safeDisplayAvatar}") center/cover` }
+                                : undefined
+                            }
+                          >
+                            {!safeDisplayAvatar && <span className="ps4-avatar-letter">{letter}</span>}
                         {badgeText && (
                           <span
                             className="ps4-avatar-badge"
@@ -284,10 +293,12 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                             {badgeText}
                           </span>
                         )}
-                        <span className={`ps4-card-pill${isActive ? ' always' : ''}`}>
-                          {isActive ? 'Conectada' : isConnected ? 'Trocar' : 'Entrar'}
-                        </span>
-                      </div>
+                            <span className={`ps4-card-pill${isActive ? ' always' : ''}`}>
+                              {isActive ? 'Conectada' : isConnected ? 'Trocar' : 'Entrar'}
+                            </span>
+                          </div>
+                        );
+                      })()}
                       <span className="ps4-user-title">{slot.accountName}</span>
                       <span className="ps4-user-sub">{maskEmail(slot.emailMasked)}</span>
                     </button>
@@ -326,17 +337,22 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                   void onContinueGuest();
                 }}
               >
-                <div
-                  className="ps4-avatar-box ps4-avatar-guest"
-                  style={
-                    guestAvatar
-                      ? { background: `url("${guestAvatar}") center/cover` }
-                      : undefined
-                  }
-                >
-                  {!guestAvatar && <Gamepad2 aria-hidden="true" className="ps4-avatar-icon" />}
-                  <span className="ps4-card-pill">Entrar</span>
-                </div>
+                {(() => {
+                  const safeGuestAvatar = sanitizeCssImageUrl(guestAvatar);
+                  return (
+                    <div
+                      className="ps4-avatar-box ps4-avatar-guest"
+                      style={
+                        safeGuestAvatar
+                          ? { background: `url("${safeGuestAvatar}") center/cover` }
+                          : undefined
+                      }
+                    >
+                      {!safeGuestAvatar && <Gamepad2 aria-hidden="true" className="ps4-avatar-icon" />}
+                      <span className="ps4-card-pill">Entrar</span>
+                    </div>
+                  );
+                })()}
                 <span className="ps4-user-title">Convidado</span>
                 <span className="ps4-user-sub">Perfil local separado</span>
               </button>

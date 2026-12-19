@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { unlockAudio } from '../lib/psAudio';
+import { injectSafeUgcCsp, sanitizeCssImageUrl } from '../lib/securityHelpers';
 import type { TileItem } from '../types/ps';
 import { getBgStyleForGame } from './WaveCanvas';
 
@@ -159,8 +161,9 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
         .toUpperCase()
     : '';
 
-  const artBg = game?.cover
-    ? `url("${game.cover}") center/cover`
+  const safeCover = sanitizeCssImageUrl(game?.cover);
+  const artBg = safeCover
+    ? `url("${safeCover}") center/cover`
     : `linear-gradient(150deg,${game?.c1 || '#ff8a1f'},${game?.c2 || '#4a0e8f'})`;
 
   const readyToExit = pullProgress >= 0.86;
@@ -172,16 +175,17 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
         <div className="lbg" style={game ? { background: getBgStyleForGame(game) } : undefined} />
         <button
           type="button"
-          className="back"
+          className="ps4p-back launch-back"
           onClick={() => {
             unlockAudio();
             onBackLaunch();
           }}
         >
-          ‹ Voltar
+          <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
+          <span>Voltar</span>
         </button>
         <div className="art" id="lart" style={{ background: artBg }}>
-          {!game?.cover && <span className="ini">{initials || 'PS'}</span>}
+          {!safeCover && <span className="ini">{initials || 'PS'}</span>}
         </div>
         <h2 id="lname">{game?.name || ''}</h2>
         <div id="lbar">
@@ -210,6 +214,8 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               id="frame"
               title={game.name}
               srcDoc={buildEmulatorSrcdoc(game.rom, game.core, game.name)}
+              sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+              referrerPolicy="no-referrer"
               allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
             />
           ) : game.swf ? (
@@ -217,13 +223,26 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               id="frame"
               title={game.name}
               srcDoc={buildRuffleSrcdoc(game.swf)}
+              sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+              referrerPolicy="no-referrer"
               allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+            />
+          ) : game.htmlContent ? (
+            <iframe
+              id="frame"
+              title={game.name}
+              srcDoc={injectSafeUgcCsp(game.htmlContent)}
+              sandbox="allow-scripts allow-pointer-lock"
+              referrerPolicy="no-referrer"
+              allow="fullscreen; gamepad"
             />
           ) : (
             <iframe
               id="frame"
               title={game.name}
               src={game.url || 'about:blank'}
+              sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
+              referrerPolicy="no-referrer"
               allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
             />
           )}

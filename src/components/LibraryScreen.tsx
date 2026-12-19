@@ -2,12 +2,13 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
+  FolderInput,
   FolderOpen,
+  FolderPlus,
   LayoutGrid,
   List as ListIcon,
   Play,
   Search,
-  Star,
   X,
 } from 'lucide-react';
 import {
@@ -17,19 +18,21 @@ import {
   ROM_ACCEPT_ATTR,
 } from '../lib/emulatorCores';
 import { formatPlayTimePt, type PlayStatsMap } from '../lib/playerData';
-import { formatRelativeTimePt } from '../lib/socialHelpers';
 import type { GameEntry } from '../types/ps';
+import { FolderCoverMosaic } from './FolderCoverMosaic';
+import { Ps4LibraryIcon } from './Ps4Icons';
 
-type LibraryTab = 'all' | 'favorites' | 'recent';
+type LibraryTab = 'all' | 'recent';
 type LibraryViewMode = 'grid' | 'list';
 
 interface LibraryScreenProps {
   open: boolean;
   games: GameEntry[];
-  favoriteIds: string[];
   playStats: PlayStatsMap;
   onLaunchGame: (game: GameEntry) => void;
   onOpenLocalRom: (file: File, coreOverride?: string) => void;
+  onCreateFolder: () => void;
+  onMoveToFolder: (game: GameEntry) => void;
   onClose: () => void;
   libraryRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -57,10 +60,11 @@ function getGamePlatformLabel(g: GameEntry): string {
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   open,
   games,
-  favoriteIds,
   playStats,
   onLaunchGame,
   onOpenLocalRom,
+  onCreateFolder,
+  onMoveToFolder,
   onClose,
   libraryRef,
 }) => {
@@ -90,14 +94,10 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
     onOpenLocalRom(file);
   };
 
-  const favSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = [...games];
-    if (tab === 'favorites') {
-      list = list.filter((g) => favSet.has(g.id));
-    } else if (tab === 'recent') {
+    if (tab === 'recent') {
       list = list
         .filter((g) => (playStats[g.id]?.lastPlayedAt || 0) > 0)
         .sort(
@@ -105,12 +105,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             (playStats[b.id]?.lastPlayedAt || 0) - (playStats[a.id]?.lastPlayedAt || 0)
         );
     } else {
-      list.sort((a, b) => {
-        const af = favSet.has(a.id) ? 0 : 1;
-        const bf = favSet.has(b.id) ? 0 : 1;
-        if (af !== bf) return af - bf;
-        return a.name.localeCompare(b.name, 'pt-BR');
-      });
+      list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     }
     if (!q) return list;
     return list.filter(
@@ -119,18 +114,21 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         g.desc.toLowerCase().includes(q) ||
         getGamePlatformLabel(g).toLowerCase().includes(q)
     );
-  }, [favSet, games, playStats, query, tab]);
+  }, [games, playStats, query, tab]);
 
-  const favCount = useMemo(
-    () => games.filter((g) => favSet.has(g.id)).length,
-    [favSet, games]
-  );
   const recentCount = useMemo(
     () => games.filter((g) => (playStats[g.id]?.lastPlayedAt || 0) > 0).length,
     [games, playStats]
   );
 
-  const renderCoverThumb = (g: GameEntry, className: string, iniClassName: string) => {
+  const renderCoverThumb = (g: GameEntry, className: string, iniClassName: string, compact = false) => {
+    if (g.kind === 'folder') {
+      return (
+        <div className={className} style={{ background: `linear-gradient(150deg, ${g.c1 || '#1f5bc4'}, ${g.c2 || '#123a8c'})` }}>
+          <FolderCoverMosaic games={g.folderGames || []} c1={g.c1} c2={g.c2} compact={compact} />
+        </div>
+      );
+    }
     const hasImg = Boolean(g.cover && !brokenCovers[g.id]);
     const fallbackBg = `linear-gradient(150deg, ${g.c1 || '#1f5bc4'}, ${g.c2 || '#123a8c'})`;
     return (
@@ -160,6 +158,9 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
               <span>Voltar</span>
             </button>
+            <div className="ps4-panel-emblem" aria-hidden="true">
+              <Ps4LibraryIcon />
+            </div>
             <div className="psl-title-block">
               <h1>Biblioteca</h1>
               <span className="psl-count">
@@ -176,6 +177,14 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               hidden
               onChange={handleRomFilePicked}
             />
+            <button
+              type="button"
+              className="ps4p-btn ghost psl-rom-btn"
+              onClick={onCreateFolder}
+            >
+              <FolderPlus className="ps4p-ico-btn" aria-hidden="true" />
+              <span>Nova pasta</span>
+            </button>
             <button
               type="button"
               className="ps4p-btn primary psl-rom-btn"
@@ -219,14 +228,6 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             </button>
             <button
               type="button"
-              className={`psl-tab${tab === 'favorites' ? ' on' : ''}`}
-              onClick={() => setTab('favorites')}
-            >
-              <Star aria-hidden="true" className="psl-tab-ico" />
-              Favoritos <b>{favCount}</b>
-            </button>
-            <button
-              type="button"
               className={`psl-tab${tab === 'recent' ? ' on' : ''}`}
               onClick={() => setTab('recent')}
             >
@@ -261,9 +262,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           {filtered.length === 0 ? (
             <div className="psl-empty">
               <p>
-                {tab === 'favorites'
-                  ? 'Nenhum jogo favorito ainda.'
-                  : tab === 'recent'
+                {tab === 'recent'
                   ? 'Você ainda não abriu nenhum jogo nesta conta.'
                   : query
                   ? `Nenhum jogo encontrado para "${query}".`
@@ -282,19 +281,18 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           ) : viewMode === 'list' ? (
             <div className="psl-list" data-testid="library-list">
               {filtered.map((g) => {
-                const isFav = favSet.has(g.id);
                 const isFolder = g.kind === 'folder';
                 const platform = getGamePlatformLabel(g);
 
                 return (
-                  <article key={g.id} className={`psl-list-row${isFav ? ' is-fav' : ''}`}>
+                  <article key={g.id} className="psl-list-row">
                     <button
                       type="button"
                       className="psl-list-launch"
                       aria-label={`Abrir ${g.name}`}
                       onClick={() => onLaunchGame(g)}
                     >
-                      {renderCoverThumb(g, 'psl-list-cover', 'psl-ini sm')}
+                      {renderCoverThumb(g, 'psl-list-cover', 'psl-ini sm', true)}
                       <div className="psl-list-body">
                         <h3 className="psl-list-name" title={g.name}>
                           {g.name}
@@ -306,6 +304,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     </button>
 
                     <div className="psl-list-actions">
+                      {!isFolder && (
+                        <button
+                          type="button"
+                          className="psl-list-play-btn"
+                          aria-label={`Mover ${g.name} para pasta`}
+                          title="Mover para pasta"
+                          onClick={() => onMoveToFolder(g)}
+                        >
+                          <FolderInput aria-hidden="true" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="psl-list-play-btn"
@@ -327,7 +336,6 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           ) : (
             <div className="psl-grid" data-testid="library-grid">
               {filtered.map((g) => {
-                const isFav = favSet.has(g.id);
                 const isFolder = g.kind === 'folder';
                 const stat = playStats[g.id];
                 const metaText =
@@ -336,7 +344,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     : getGamePlatformLabel(g);
 
                 return (
-                  <article key={g.id} className={`psl-card${isFav ? ' is-fav' : ''}`}>
+                  <article key={g.id} className="psl-card">
                     <button
                       type="button"
                       className="psl-cover-btn"
@@ -365,6 +373,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                         )}
                         <span>{isFolder ? 'Abrir' : 'Jogar'}</span>
                       </button>
+                      {!isFolder && (
+                        <button
+                          type="button"
+                          className="ps4p-btn ghost sm psl-move-btn"
+                          aria-label={`Mover ${g.name} para pasta`}
+                          title="Mover para pasta"
+                          onClick={() => onMoveToFolder(g)}
+                        >
+                          <FolderInput aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </article>
                 );

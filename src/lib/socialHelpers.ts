@@ -12,6 +12,7 @@ export interface NotificationItem {
   actorName: string;
   type: NotificationKind;
   messagePreview: string;
+  recentMessages?: string[];
   chatId: string;
   read: boolean;
   createdAtMs: number;
@@ -31,6 +32,7 @@ export interface GroupedNotificationItem {
   ids: string[];
   viewerCount: number;
   viewerNames: string[];
+  recentMessages: string[];
 }
 
 export function formatBadgeCount(count: number): string {
@@ -61,15 +63,13 @@ export function formatProfileViewHeadline(viewerNames: string[]): string {
 export function groupNotifications(items: NotificationItem[]): GroupedNotificationItem[] {
   const sorted = [...items].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   const viewItems = sorted.filter((n) => n.type === 'profile_view');
-  const others = sorted.filter((n) => n.type !== 'profile_view');
+  const messageItems = sorted.filter((n) => n.type === 'message');
+  const others = sorted.filter((n) => n.type !== 'profile_view' && n.type !== 'message');
 
   const out: GroupedNotificationItem[] = others.map((n) => {
     let title = `${n.actorName} enviou uma novidade`;
     let subtitle = n.messagePreview || '';
-    if (n.type === 'message') {
-      title = `Seu amigo ${n.actorName} te mandou uma mensagem`;
-      subtitle = n.messagePreview ? `"${n.messagePreview}"` : 'Toque para abrir a conversa';
-    } else if (n.type === 'friend_accepted') {
+    if (n.type === 'friend_accepted') {
       title = `${n.actorName} aceitou sua amizade`;
       subtitle = 'Toque para conversar ou ver o perfil';
     } else if (n.type === 'friend_removed') {
@@ -92,8 +92,59 @@ export function groupNotifications(items: NotificationItem[]): GroupedNotificati
       ids: [n.id],
       viewerCount: 0,
       viewerNames: [],
+      recentMessages: [],
     };
   });
+
+  // Group ALL message notifications strictly by sender (counts as 1 per person)
+  const msgBySender = new Map<string, NotificationItem[]>();
+  for (const m of messageItems) {
+    const key = m.actorUid || m.id;
+    const bucket = msgBySender.get(key);
+    if (bucket) bucket.push(m);
+    else msgBySender.set(key, [m]);
+  }
+  for (const [senderKey, bucket] of msgBySender.entries()) {
+    const newest = bucket[0];
+    const unreadExists = bucket.some((m) => !m.read);
+    const previews: string[] = [];
+    for (const entry of bucket) {
+      if (Array.isArray(entry.recentMessages) && entry.recentMessages.length > 0) {
+        for (const msg of entry.recentMessages) {
+          const clean = String(msg || '').trim().slice(0, 140);
+          if (clean && previews.length < 8) previews.push(clean);
+        }
+      } else {
+        const clean = String(entry.messagePreview || '').trim().slice(0, 140);
+        if (clean && previews.length < 8) previews.push(clean);
+      }
+      if (previews.length >= 8) break;
+    }
+    const msgCount = previews.length;
+    const title = `Seu amigo ${newest.actorName} te mandou uma mensagem`;
+    const subtitle =
+      msgCount > 1
+        ? `${msgCount} mensagens recentes — toque na seta para ver`
+        : previews[0]
+        ? `"${previews[0]}"`
+        : 'Toque para abrir a conversa';
+
+    out.push({
+      key: `msg_sender_${senderKey}`,
+      type: 'message',
+      title,
+      subtitle,
+      actorUid: newest.actorUid,
+      actorName: newest.actorName,
+      chatId: newest.chatId,
+      read: !unreadExists,
+      updatedAtMs: newest.updatedAtMs,
+      ids: bucket.map((m) => m.id),
+      viewerCount: 0,
+      viewerNames: [],
+      recentMessages: previews,
+    });
+  }
 
   if (viewItems.length > 0) {
     const viewerNames = viewItems.map((v) => v.actorName);
@@ -112,6 +163,7 @@ export function groupNotifications(items: NotificationItem[]): GroupedNotificati
       ids: viewItems.map((v) => v.id),
       viewerCount: new Set(viewItems.map((v) => v.actorUid)).size,
       viewerNames: Array.from(new Set(viewerNames)),
+      recentMessages: [],
     });
   }
 

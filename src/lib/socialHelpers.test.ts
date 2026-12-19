@@ -91,3 +91,54 @@ test('formats relative Portuguese timestamps cleanly', () => {
   assert.equal(formatRelativeTimePt(now - 3 * 3600_000, now), '3 h');
   assert.equal(formatRelativeTimePt(now - 2 * 86400_000, now), '2 d');
 });
+
+test('groups multiple message notifications from the same sender as 1 item with preview list', () => {
+  const items: NotificationItem[] = [
+    {
+      id: 'm1',
+      recipientUid: 'me',
+      actorUid: 'krin',
+      actorName: 'Krin',
+      type: 'message',
+      messagePreview: 'E aí?',
+      chatId: 'krin_me',
+      read: true,
+      createdAtMs: 100,
+      updatedAtMs: 100,
+    },
+    {
+      id: 'm2',
+      recipientUid: 'me',
+      actorUid: 'krin',
+      actorName: 'Krin',
+      type: 'message',
+      messagePreview: 'Bora jogar Solara?',
+      chatId: 'krin_me',
+      read: false,
+      createdAtMs: 200,
+      updatedAtMs: 200,
+    },
+    {
+      id: 'msg_me_ana',
+      recipientUid: 'me',
+      actorUid: 'ana',
+      actorName: 'Ana',
+      type: 'message',
+      messagePreview: 'Oi!',
+      recentMessages: ['Cheguei!', 'Oi!'],
+      chatId: 'ana_me',
+      read: false,
+      createdAtMs: 300,
+      updatedAtMs: 300,
+    },
+  ];
+
+  const grouped = groupNotifications(items);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].actorName, 'Ana');
+  assert.deepEqual(grouped[0].recentMessages, ['Cheguei!', 'Oi!']);
+  assert.equal(grouped[1].actorName, 'Krin');
+  assert.equal(grouped[1].read, false);
+  assert.deepEqual(grouped[1].ids, ['m2', 'm1']);
+  assert.deepEqual(grouped[1].recentMessages, ['Bora jogar Solara?', 'E aí?']);
+});

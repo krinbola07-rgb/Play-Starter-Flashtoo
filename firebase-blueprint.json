@@ -409,6 +409,199 @@
         }
       },
       "required": ["targetUid", "viewerUid", "viewerName", "isPublic", "viewedAt"]
+    },
+    "GameStat": {
+      "title": "GameStat",
+      "description": "Global aggregated playtime, play counts, likes, and download counts for games in the PS Store.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier of the game."
+        },
+        "gameName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display title of the game."
+        },
+        "sourceKind": {
+          "type": "string",
+          "enum": ["builtin", "ugc", "rom"],
+          "maxLength": 16,
+          "description": "Origin type of the game."
+        },
+        "totalPlayMs": {
+          "type": "integer",
+          "description": "Aggregated global play duration in milliseconds."
+        },
+        "playCount": {
+          "type": "integer",
+          "description": "Aggregated global number of launches/sessions."
+        },
+        "downloadCount": {
+          "type": "integer",
+          "description": "Total number of HTML downloads."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Total likes across players."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the game stat is visible on public Play Store rankings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "gameId",
+        "gameName",
+        "sourceKind",
+        "totalPlayMs",
+        "playCount",
+        "downloadCount",
+        "likesCount",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "UgcGame": {
+      "title": "UgcGame",
+      "description": "User-generated standalone HTML game published to the PS Store for others to play, install, and download.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID matching the gameId."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Game title."
+        },
+        "desc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Short description of the game."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Arcade", "Ação", "Puzzle", "Retrô", "Aventura", "Outro"],
+          "maxLength": 24,
+          "description": "Play Store category."
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the creator."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Creator display name (no email PII)."
+        },
+        "c1": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Primary hex color."
+        },
+        "c2": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Secondary hex color."
+        },
+        "htmlContent": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 260000,
+          "description": "Standalone HTML source code rendered inside a strictly sandboxed iframe."
+        },
+        "totalPlayMs": {
+          "type": "integer",
+          "description": "Global playtime in milliseconds."
+        },
+        "playCount": {
+          "type": "integer",
+          "description": "Global play count."
+        },
+        "downloadCount": {
+          "type": "integer",
+          "description": "Global HTML download count."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Global likes count."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the published game is visible in the Play Store."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "desc",
+        "category",
+        "authorUid",
+        "authorName",
+        "c1",
+        "c2",
+        "htmlContent",
+        "totalPlayMs",
+        "playCount",
+        "downloadCount",
+        "likesCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UgcLike": {
+      "title": "UgcLike",
+      "description": "Per-user like record for a UGC game, keyed as {uid}_{gameId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the player who liked."
+        },
+        "gameId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the liked UGC game."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "gameId", "createdAt"]
     }
   },
   "firestore": {
@@ -451,6 +644,18 @@
     "/profileViews/{viewId}": {
       "schema": { "$ref": "#/entities/ProfileView" },
       "description": "Publicly visible profile view records keyed as {targetUid}_{viewerUid}."
+    },
+    "/gameStats/{gameId}": {
+      "schema": { "$ref": "#/entities/GameStat" },
+      "description": "Public global playtime and popularity stats for Play Store rankings."
+    },
+    "/ugcGames/{gameId}": {
+      "schema": { "$ref": "#/entities/UgcGame" },
+      "description": "Community-published HTML games in the Play Store."
+    },
+    "/ugcLikes/{likeId}": {
+      "schema": { "$ref": "#/entities/UgcLike" },
+      "description": "Per-user likes on community UGC games keyed as {uid}_{gameId}."
     }
   }
 }

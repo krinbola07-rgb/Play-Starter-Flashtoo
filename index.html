@@ -9,6 +9,12 @@
     <meta property="og:description" content="Launcher de jogos flash e web no estilo PS com detecção automática nas pastas jogos, covers e backgrounds." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
+    />
     <style>
       html,body{margin:0;height:100%;background:#061a4d;color:#fff;font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
       #ps-boot-fallback{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;box-sizing:border-box;gap:14px;background:radial-gradient(circle at 50% 25%,#123a8c,#041133 80%)}
@@ -33,15 +39,35 @@
           var title = isUnbuilt
             ? 'Publicação do GitHub Pages pendente'
             : 'Não foi possível carregar o PS';
-          var detail = isUnbuilt
-            ? 'Esta página ainda está exibindo os arquivos sem compilar. Confira se em <code>Settings → Pages → Source</code> está marcado <code>GitHub Actions</code> e aguarde cerca de 1 minuto após dar Push para a publicação terminar.'
-            : (reason || 'Falha ao carregar os scripts da aplicação. Tente recarregar a página.');
-          root.innerHTML =
-            '<div id="ps-boot-fallback">' +
-            '<h1>' + title + '</h1>' +
-            '<p>' + detail + '</p>' +
-            '<button type="button" onclick="location.reload()">Recarregar</button>' +
-            '</div>';
+          var wrap = document.createElement('div');
+          wrap.id = 'ps-boot-fallback';
+          var h1 = document.createElement('h1');
+          h1.textContent = title;
+          var p = document.createElement('p');
+          if (isUnbuilt) {
+            p.appendChild(document.createTextNode('Esta página ainda está exibindo os arquivos sem compilar. Confira se em '));
+            var c1 = document.createElement('code');
+            c1.textContent = 'Settings → Pages → Source';
+            p.appendChild(c1);
+            p.appendChild(document.createTextNode(' está marcado '));
+            var c2 = document.createElement('code');
+            c2.textContent = 'GitHub Actions';
+            p.appendChild(c2);
+            p.appendChild(document.createTextNode(' e aguarde cerca de 1 minuto após dar Push para a publicação terminar.'));
+          } else {
+            p.textContent = reason || 'Falha ao carregar os scripts da aplicação. Tente recarregar a página.';
+          }
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Recarregar';
+          btn.addEventListener('click', function () {
+            location.reload();
+          });
+          wrap.appendChild(h1);
+          wrap.appendChild(p);
+          wrap.appendChild(btn);
+          root.textContent = '';
+          root.appendChild(wrap);
         }
         window.addEventListener(
           'error',

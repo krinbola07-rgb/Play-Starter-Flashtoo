@@ -96,6 +96,21 @@ function serveStaticFolder(
         return true;
       }
 
+      try {
+        const realRoot = fs.realpathSync(folderRoot);
+        const realFile = fs.realpathSync(finalPath);
+        if (realFile !== realRoot && !realFile.startsWith(realRoot + path.sep)) {
+          res.statusCode = 403;
+          res.end('Forbidden');
+          return true;
+        }
+        finalPath = realFile;
+      } catch {
+        res.statusCode = 403;
+        res.end('Forbidden');
+        return true;
+      }
+
       const ext = path.extname(finalPath).toLowerCase();
       const stat = fs.statSync(finalPath);
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');

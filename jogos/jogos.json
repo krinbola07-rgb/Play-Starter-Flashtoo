@@ -7,18 +7,6 @@
     "name": "Quebra Blocos",
     "desc": "Rebata a esfera de energia para destruir todos os cristais da arena."
   },
-  "Mario Françoise": {
-    "name": "Mario Françoise",
-    "desc": "Pasta pronta para rodar sua ROM no EmulatorJS em português.",
-    "c1": "#c81e1e",
-    "c2": "#102a73"
-  },
-  "Retrô 64": {
-    "name": "Retrô 64",
-    "desc": "Aventura clássica de plataforma em 3D no navegador.",
-    "c1": "#183e9b",
-    "c2": "#07163c"
-  },
   "Retro Classics": {
     "name": "Retro Classics",
     "desc": "Pasta de jogos clássicos de corrida e festa inspirados na cultura retrô.",
@@ -48,5 +36,11 @@
     "desc": "Aventura 3D clássica no navegador direto da pasta Retro Classics.",
     "c1": "#d92b2b",
     "c2": "#0d2b7a"
+  },
+  "Solara": {
+    "name": "Solara",
+    "desc": "Plane entre ilhas flutuantes douradas, colete fragmentos solares e desperte o santuário celestial.",
+    "c1": "#e59a38",
+    "c2": "#1d3d7a"
   }
 }

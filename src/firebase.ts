@@ -33,6 +33,13 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { MAX_BIO_LENGTH, moderateBio } from './lib/bioModeration';
 import { normalizePlayerName, toNameLookupKey } from './lib/normalizeName';
 import {
+  formatNameCooldownPt,
+  getNameChangeCooldownState,
+  normalizePrivacySettings,
+  type PrivacySettings,
+  sanitizePhotoUrl as sanitizeStrictPhotoUrl,
+} from './lib/securityHelpers';
+import {
   ACTIVE_SESSION_UID_KEY,
   allocateSlotAppName,
   DEFAULT_APP_NAME,
@@ -48,6 +55,14 @@ import {
   type NotificationItem,
   type NotificationKind,
 } from './lib/socialHelpers';
+import {
+  type GlobalGameStatRecord,
+  normalizeGameStatId,
+  type UgcCategory,
+  UGC_CATEGORIES,
+  type UgcGameRecord,
+  validateUgcSubmission,
+} from './lib/playStoreHelpers';
 
 interface FirebaseSessionBundle {
   appName: string;
@@ -192,6 +207,7 @@ export interface UserProfileRecord {
   email: string;
   accountName: string;
   photoUrl?: string;
+  lastNameChangeAtMs?: number;
 }
 
 export type PlayerStatus = 'online' | 'playing' | 'offline';
@@ -209,6 +225,8 @@ export interface PublicProfileRecord {
   currentGame: string;
   followersCount: number;
   followingCount: number;
+  privacy?: PrivacySettings;
+  lastNameChangeAtMs?: number;
   isPublic: boolean;
 }
 
@@ -497,26 +515,26 @@ export async function hashName(name: string): Promise<string> {
 }
 
 function sanitizePhotoUrl(url?: string | null): string | undefined {
-  if (!url) return undefined;
-  const trimmed = url.trim();
-  if (trimmed.length > 512) return undefined;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return undefined;
+  const safe = sanitizeStrictPhotoUrl(url);
+  return safe || undefined;
 }
 
 function mapPublicProfile(uid: string, data: Record<string, unknown>): PublicProfileRecord {
   const statusVal = data.status;
   const status: PlayerStatus =
     statusVal === 'playing' || statusVal === 'offline' ? statusVal : 'online';
+  const lastNameChangeAtMs = readTimestampMs(data.lastNameChangeAt) || undefined;
   return {
     uid: String(data.uid || uid),
     accountName: normalizePlayerName(String(data.accountName || 'Player')) || 'Player',
-    photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+    photoUrl: sanitizePhotoUrl(typeof data.photoUrl === 'string' ? data.photoUrl : undefined),
     bio: String(data.bio || '').slice(0, MAX_BIO_LENGTH),
     status,
     currentGame: String(data.currentGame || '').slice(0, 80),
     followersCount: typeof data.followersCount === 'number' ? Math.max(0, data.followersCount) : 0,
     followingCount: typeof data.followingCount === 'number' ? Math.max(0, data.followingCount) : 0,
+    privacy: normalizePrivacySettings(data.privacy),
+    lastNameChangeAtMs,
     isPublic: data.isPublic !== false,
   };
 }
@@ -544,7 +562,8 @@ export async function loadUserProfile(uid: string): Promise<UserProfileRecord | 
       uid: String(data.uid || uid),
       email: String(data.email || ''),
       accountName: String(data.accountName || ''),
-      photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+      photoUrl: sanitizePhotoUrl(typeof data.photoUrl === 'string' ? data.photoUrl : undefined),
+      lastNameChangeAtMs: readTimestampMs(data.lastNameChangeAt) || undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -610,12 +629,20 @@ export async function syncMyPublicProfile(params: {
     if (existingSnap.exists()) {
       const existingData = existingSnap.data();
       previousName = String(existingData.accountName || '');
+      const nameChanged = cleanName !== previousName;
       const updatePayload: Record<string, unknown> = {
-        accountName: cleanName,
         status,
         currentGame: cleanGame,
         updatedAt: serverTimestamp(),
       };
+      if (nameChanged) {
+        const lastMs = readTimestampMs(existingData.lastNameChangeAt);
+        const cd = getNameChangeCooldownState(lastMs);
+        if (cd.allowed) {
+          updatePayload.accountName = cleanName;
+          updatePayload.lastNameChangeAt = serverTimestamp();
+        }
+      }
       if (photoUrl) updatePayload.photoUrl = photoUrl;
       if ('maskedEmail' in existingData) {
         updatePayload.maskedEmail = deleteField();
@@ -623,7 +650,7 @@ export async function syncMyPublicProfile(params: {
       await updateDoc(profileRef, updatePayload);
       result = mapPublicProfile(uid, {
         ...existingData,
-        accountName: cleanName,
+        accountName: typeof updatePayload.accountName === 'string' ? updatePayload.accountName : previousName || cleanName,
         photoUrl: photoUrl || existingData.photoUrl,
         status,
         currentGame: cleanGame,
@@ -652,6 +679,7 @@ export async function syncMyPublicProfile(params: {
         currentGame: cleanGame,
         followersCount: 0,
         followingCount: 0,
+        privacy: normalizePrivacySettings(undefined),
         isPublic: true,
       };
     }
@@ -659,7 +687,7 @@ export async function syncMyPublicProfile(params: {
     handleFirestoreError(error, OperationType.WRITE, profilePath);
   }
 
-  await syncNameLookup(uid, cleanName, previousName);
+  await syncNameLookup(uid, result.accountName, previousName);
   return result;
 }
 
@@ -678,14 +706,31 @@ export async function saveUserProfile(params: {
   const photoUrl = sanitizePhotoUrl(user.photoURL);
   const path = `users/${uid}`;
   const ref = doc(getActiveDb(), 'users', uid);
+  let lastNameChangeAtMs: number | undefined;
 
   try {
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
+      const existingData = existingSnap.data();
+      const prevName = String(existingData.accountName || '');
+      const existingLastMs = readTimestampMs(existingData.lastNameChangeAt) || undefined;
+      const nameChanged = cleanName !== prevName;
+      if (nameChanged && existingLastMs) {
+        const cd = getNameChangeCooldownState(existingLastMs);
+        if (!cd.allowed) {
+          throw new Error(`Você só pode trocar o nome novamente em ${formatNameCooldownPt(cd.remainingMs)}.`);
+        }
+      }
       const updatePayload: Record<string, unknown> = {
         accountName: cleanName,
         updatedAt: serverTimestamp(),
       };
+      if (nameChanged) {
+        updatePayload.lastNameChangeAt = serverTimestamp();
+        lastNameChangeAtMs = Date.now();
+      } else {
+        lastNameChangeAtMs = existingLastMs;
+      }
       if (photoUrl) updatePayload.photoUrl = photoUrl;
       await updateDoc(ref, updatePayload);
     } else {
@@ -700,11 +745,30 @@ export async function saveUserProfile(params: {
       await setDoc(ref, createPayload);
     }
   } catch (error) {
+    if (error instanceof Error && error.message.includes('trocar o nome novamente')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 
   await syncMyPublicProfile({ user, accountName: cleanName, status: 'online', currentGame: '' });
-  return { uid, email, accountName: cleanName, photoUrl };
+  return { uid, email, accountName: cleanName, photoUrl, lastNameChangeAtMs };
+}
+
+export async function updateMyPrivacy(user: User, privacy: PrivacySettings): Promise<void> {
+  const safePrivacy = normalizePrivacySettings(privacy);
+  const path = `profiles/${user.uid}`;
+  const ref = doc(getActiveDb(), 'profiles', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, {
+      privacy: safePrivacy,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function updateMyBio(user: User, rawBio: string): Promise<PublicProfileRecord> {
@@ -947,19 +1011,73 @@ export async function createNotification(params: {
   const { actorUser, actorName, recipientUid, type, messagePreview = '', chatId = '' } = params;
   if (!recipientUid || recipientUid === actorUser.uid) return;
   const activeDatabase = getActiveDb();
-  const notifRef = doc(collection(activeDatabase, 'notifications'));
+  const displayName = resolveActorDisplayName(actorUser, actorName);
+  const cleanPreview = messagePreview.trim().slice(0, 140);
+  const cleanChatId = chatId.trim().slice(0, 260);
+
+  let notifId = `fr_req_${recipientUid}_${actorUser.uid}`;
+  if (type === 'message') notifId = `msg_${recipientUid}_${actorUser.uid}`;
+  else if (type === 'friend_accepted') notifId = `fr_acc_${recipientUid}_${actorUser.uid}`;
+  else if (type === 'friend_removed') notifId = `fr_rem_${recipientUid}_${actorUser.uid}`;
+
+  const notifRef = doc(activeDatabase, 'notifications', notifId);
   try {
-    await setDoc(notifRef, {
-      recipientUid,
-      actorUid: actorUser.uid,
-      actorName: resolveActorDisplayName(actorUser, actorName),
-      type,
-      messagePreview: messagePreview.trim().slice(0, 140),
-      chatId: chatId.trim().slice(0, 260),
-      read: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const existingSnap = await getDoc(notifRef);
+    if (type === 'message') {
+      const prevData = existingSnap.exists() ? existingSnap.data() : null;
+      const prevList =
+        prevData && Array.isArray(prevData.recentMessages)
+          ? prevData.recentMessages.map((x) => String(x || '').trim().slice(0, 140)).filter(Boolean)
+          : prevData && prevData.messagePreview
+          ? [String(prevData.messagePreview).trim().slice(0, 140)]
+          : [];
+      const nextRecent = cleanPreview ? [cleanPreview, ...prevList].slice(0, 8) : prevList.slice(0, 8);
+      if (existingSnap.exists()) {
+        await updateDoc(notifRef, {
+          actorName: displayName,
+          messagePreview: cleanPreview,
+          recentMessages: nextRecent,
+          chatId: cleanChatId,
+          read: false,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(notifRef, {
+          recipientUid,
+          actorUid: actorUser.uid,
+          actorName: displayName,
+          type,
+          messagePreview: cleanPreview,
+          recentMessages: nextRecent,
+          chatId: cleanChatId,
+          read: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return;
+    }
+
+    if (existingSnap.exists()) {
+      await updateDoc(notifRef, {
+        actorName: displayName,
+        messagePreview: cleanPreview,
+        read: false,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(notifRef, {
+        recipientUid,
+        actorUid: actorUser.uid,
+        actorName: displayName,
+        type,
+        messagePreview: cleanPreview,
+        chatId: cleanChatId,
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch {
     // non-fatal so core friend/chat actions never fail solely due to notification write
   }
@@ -1367,6 +1485,10 @@ function parseNotificationType(raw: unknown): NotificationKind {
 }
 
 function mapNotificationDoc(id: string, data: Record<string, unknown>): NotificationItem {
+  const recentRaw = Array.isArray(data.recentMessages) ? data.recentMessages : undefined;
+  const recentMessages = recentRaw
+    ? recentRaw.map((x) => String(x || '').trim().slice(0, 140)).filter(Boolean).slice(0, 8)
+    : undefined;
   return {
     id,
     recipientUid: String(data.recipientUid || ''),
@@ -1374,6 +1496,7 @@ function mapNotificationDoc(id: string, data: Record<string, unknown>): Notifica
     actorName: String(data.actorName || 'Player'),
     type: parseNotificationType(data.type),
     messagePreview: String(data.messagePreview || ''),
+    recentMessages,
     chatId: String(data.chatId || ''),
     read: Boolean(data.read),
     createdAtMs: readTimestampMs(data.createdAt),
@@ -1392,12 +1515,7 @@ export async function recordProfileView(params: {
 
   const activeDatabase = getActiveDb();
   const displayName = resolveActorDisplayName(viewerUser, viewerName);
-  const safePhoto =
-    viewerPhotoUrl && /^https?:\/\//i.test(viewerPhotoUrl)
-      ? viewerPhotoUrl.slice(0, 512)
-      : viewerUser.photoURL && /^https?:\/\//i.test(viewerUser.photoURL)
-      ? viewerUser.photoURL.slice(0, 512)
-      : undefined;
+  const safePhoto = sanitizePhotoUrl(viewerPhotoUrl) || sanitizePhotoUrl(viewerUser.photoURL);
 
   const viewId = `${targetUid}_${viewerUser.uid}`;
   const viewRef = doc(activeDatabase, 'profileViews', viewId);
@@ -1698,4 +1816,370 @@ export async function sendChatMessage(params: {
     messagePreview: cleanText.slice(0, 140),
     chatId,
   });
+}
+
+// ---------- Play Store (Global Playtime Rankings & Community UGC HTML Games) ----------
+
+function parseUgcCategory(raw: unknown): UgcCategory {
+  const str = String(raw || '');
+  return (UGC_CATEGORIES as readonly string[]).includes(str)
+    ? (str as UgcCategory)
+    : 'Arcade';
+}
+
+export async function loadGlobalGameStats(): Promise<Record<string, GlobalGameStatRecord>> {
+  const activeDatabase = getActiveDb();
+  const out: Record<string, GlobalGameStatRecord> = {};
+  try {
+    const snap = await getDocs(
+      query(
+        collection(activeDatabase, 'gameStats'),
+        where('isPublic', '==', true),
+        limit(80)
+      )
+    );
+    snap.forEach((d) => {
+      const data = d.data();
+      const gameId = String(data.gameId || d.id);
+      const sourceRaw = String(data.sourceKind || 'builtin');
+      const sourceKind: 'builtin' | 'ugc' | 'rom' =
+        sourceRaw === 'ugc' || sourceRaw === 'rom' ? sourceRaw : 'builtin';
+      out[gameId] = {
+        gameId,
+        gameName: String(data.gameName || gameId).slice(0, 80),
+        sourceKind,
+        totalPlayMs: typeof data.totalPlayMs === 'number' ? Math.max(0, data.totalPlayMs) : 0,
+        playCount: typeof data.playCount === 'number' ? Math.max(0, data.playCount) : 0,
+        downloadCount: typeof data.downloadCount === 'number' ? Math.max(0, data.downloadCount) : 0,
+        likesCount: typeof data.likesCount === 'number' ? Math.max(0, data.likesCount) : 0,
+        updatedAtMs: readTimestampMs(data.updatedAt),
+      };
+    });
+  } catch {
+    // fallback gracefully if rules aren't deployed yet or client is offline
+  }
+  return out;
+}
+
+export async function loadUgcGames(): Promise<UgcGameRecord[]> {
+  const activeDatabase = getActiveDb();
+  const out: UgcGameRecord[] = [];
+  try {
+    const snap = await getDocs(
+      query(
+        collection(activeDatabase, 'ugcGames'),
+        where('isPublic', '==', true),
+        limit(60)
+      )
+    );
+    snap.forEach((d) => {
+      const data = d.data();
+      out.push({
+        id: String(data.id || d.id),
+        title: String(data.title || 'Jogo HTML').slice(0, 60),
+        desc: String(data.desc || '').slice(0, 240),
+        category: parseUgcCategory(data.category),
+        authorUid: String(data.authorUid || ''),
+        authorName: String(data.authorName || 'Criador').slice(0, 32),
+        c1: /^#[0-9a-fA-F]{6}$/.test(String(data.c1 || '')) ? String(data.c1) : '#1d5bc4',
+        c2: /^#[0-9a-fA-F]{6}$/.test(String(data.c2 || '')) ? String(data.c2) : '#081b4b',
+        htmlContent: String(data.htmlContent || ''),
+        totalPlayMs: typeof data.totalPlayMs === 'number' ? Math.max(0, data.totalPlayMs) : 0,
+        playCount: typeof data.playCount === 'number' ? Math.max(0, data.playCount) : 0,
+        downloadCount: typeof data.downloadCount === 'number' ? Math.max(0, data.downloadCount) : 0,
+        likesCount: typeof data.likesCount === 'number' ? Math.max(0, data.likesCount) : 0,
+        createdAtMs: readTimestampMs(data.createdAt),
+        updatedAtMs: readTimestampMs(data.updatedAt),
+      });
+    });
+    out.sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch {
+    // fallback gracefully if rules aren't deployed yet or client is offline
+  }
+  return out;
+}
+
+export async function loadMyUgcLikes(uid: string): Promise<string[]> {
+  if (!uid) return [];
+  const activeDatabase = getActiveDb();
+  try {
+    const snap = await getDocs(
+      query(collection(activeDatabase, 'ugcLikes'), where('uid', '==', uid), limit(100))
+    );
+    const ids: string[] = [];
+    snap.forEach((d) => {
+      const gid = String(d.data().gameId || '');
+      if (gid) ids.push(gid);
+    });
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+export async function recordGlobalGameSession(params: {
+  user: User;
+  gameId: string;
+  gameName: string;
+  durationMs: number;
+  sourceKind: 'builtin' | 'ugc' | 'rom';
+  isUgc?: boolean;
+}): Promise<void> {
+  const { user, gameId, gameName, durationMs, sourceKind, isUgc } = params;
+  if (!user.emailVerified) return;
+  const statId = normalizeGameStatId(gameId);
+  const clampedMs = Math.max(1000, Math.min(7_200_000, Math.round(durationMs)));
+  const cleanName = gameName.trim().slice(0, 80) || statId;
+  const activeDatabase = getSessionDbForUid(user.uid);
+  const statRef = doc(activeDatabase, 'gameStats', statId);
+
+  try {
+    const snap = await getDoc(statRef);
+    if (snap.exists()) {
+      await updateDoc(statRef, {
+        gameName: cleanName,
+        totalPlayMs: increment(clampedMs),
+        playCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(statRef, {
+        gameId: statId,
+        gameName: cleanName,
+        sourceKind,
+        totalPlayMs: clampedMs,
+        playCount: 1,
+        downloadCount: 0,
+        likesCount: 0,
+        isPublic: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // non-fatal global stats sync
+  }
+
+  if (isUgc) {
+    try {
+      const ugcRef = doc(activeDatabase, 'ugcGames', statId);
+      const ugcSnap = await getDoc(ugcRef);
+      if (ugcSnap.exists()) {
+        await updateDoc(ugcRef, {
+          totalPlayMs: increment(clampedMs),
+          playCount: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // non-fatal UGC stats sync
+    }
+  }
+}
+
+export async function incrementStoreDownload(params: {
+  user: User;
+  gameId: string;
+  gameName: string;
+  sourceKind: 'builtin' | 'ugc' | 'rom';
+  isUgc?: boolean;
+}): Promise<void> {
+  const { user, gameId, gameName, sourceKind, isUgc } = params;
+  if (!user.emailVerified) return;
+  const statId = normalizeGameStatId(gameId);
+  const cleanName = gameName.trim().slice(0, 80) || statId;
+  const activeDatabase = getActiveDb();
+  const statRef = doc(activeDatabase, 'gameStats', statId);
+
+  try {
+    const snap = await getDoc(statRef);
+    if (snap.exists()) {
+      await updateDoc(statRef, {
+        downloadCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(statRef, {
+        gameId: statId,
+        gameName: cleanName,
+        sourceKind,
+        totalPlayMs: 0,
+        playCount: 0,
+        downloadCount: 1,
+        likesCount: 0,
+        isPublic: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // non-fatal
+  }
+
+  if (isUgc) {
+    try {
+      await updateDoc(doc(activeDatabase, 'ugcGames', statId), {
+        downloadCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+export async function publishUgcGame(params: {
+  user: User;
+  authorName: string;
+  title: string;
+  desc: string;
+  category: string;
+  c1: string;
+  c2: string;
+  htmlContent: string;
+}): Promise<UgcGameRecord> {
+  const { user, authorName } = params;
+  const check = validateUgcSubmission(params);
+  if (!check.ok) {
+    throw new Error(check.error || 'Dados inválidos para publicação.');
+  }
+
+  const cleanAuthor = resolveActorDisplayName(user, authorName);
+  const gameId = `ugc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const activeDatabase = getActiveDb();
+  const ugcRef = doc(activeDatabase, 'ugcGames', gameId);
+  const statRef = doc(activeDatabase, 'gameStats', gameId);
+
+  try {
+    const batch = writeBatch(activeDatabase);
+    batch.set(ugcRef, {
+      id: gameId,
+      title: check.title,
+      desc: check.desc,
+      category: check.category,
+      authorUid: user.uid,
+      authorName: cleanAuthor,
+      c1: check.c1,
+      c2: check.c2,
+      htmlContent: check.htmlContent,
+      totalPlayMs: 0,
+      playCount: 0,
+      downloadCount: 0,
+      likesCount: 0,
+      isPublic: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(statRef, {
+      gameId,
+      gameName: check.title.slice(0, 80),
+      sourceKind: 'ugc',
+      totalPlayMs: 0,
+      playCount: 0,
+      downloadCount: 0,
+      likesCount: 0,
+      isPublic: true,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `ugcGames/${gameId}`);
+  }
+
+  const now = Date.now();
+  return {
+    id: gameId,
+    title: check.title,
+    desc: check.desc,
+    category: check.category,
+    authorUid: user.uid,
+    authorName: cleanAuthor,
+    c1: check.c1,
+    c2: check.c2,
+    htmlContent: check.htmlContent,
+    totalPlayMs: 0,
+    playCount: 0,
+    downloadCount: 0,
+    likesCount: 0,
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+}
+
+export async function toggleUgcLike(user: User, ugcGame: UgcGameRecord): Promise<boolean> {
+  const activeDatabase = getActiveDb();
+  const likeId = `${user.uid}_${ugcGame.id}`;
+  const likeRef = doc(activeDatabase, 'ugcLikes', likeId);
+  const ugcRef = doc(activeDatabase, 'ugcGames', ugcGame.id);
+  const statRef = doc(activeDatabase, 'gameStats', ugcGame.id);
+
+  try {
+    const existingLike = await getDoc(likeRef);
+    const statSnap = await getDoc(statRef);
+    const batch = writeBatch(activeDatabase);
+    if (existingLike.exists()) {
+      batch.delete(likeRef);
+      batch.update(ugcRef, {
+        likesCount: increment(-1),
+        updatedAt: serverTimestamp(),
+      });
+      if (statSnap.exists()) {
+        batch.update(statRef, {
+          likesCount: increment(-1),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      return false;
+    }
+
+    batch.set(likeRef, {
+      uid: user.uid,
+      gameId: ugcGame.id,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(ugcRef, {
+      likesCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    if (statSnap.exists()) {
+      batch.update(statRef, {
+        likesCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(statRef, {
+        gameId: ugcGame.id,
+        gameName: ugcGame.title.slice(0, 80),
+        sourceKind: 'ugc',
+        totalPlayMs: ugcGame.totalPlayMs,
+        playCount: ugcGame.playCount,
+        downloadCount: ugcGame.downloadCount,
+        likesCount: 1,
+        isPublic: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `ugcLikes/${likeId}`);
+  }
+}
+
+export async function deleteUgcGame(user: User, gameId: string): Promise<void> {
+  const activeDatabase = getActiveDb();
+  const path = `ugcGames/${gameId}`;
+  try {
+    const ref = doc(activeDatabase, 'ugcGames', gameId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    if (snap.data().authorUid !== user.uid) {
+      throw new Error('Apenas o criador pode excluir este jogo.');
+    }
+    await deleteDoc(ref);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Apenas o criador')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }

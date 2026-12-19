@@ -50,6 +50,8 @@ export const COLORS = [
 
 export const FONTS = [
   { n: 'Padrão', f: '"SST","Segoe UI","Helvetica Neue",system-ui,-apple-system,Roboto,Arial,sans-serif' },
+  { n: 'Moderna (Jakarta)', f: '"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif' },
+  { n: 'Épica (Cinzel)', f: '"Cinzel",Georgia,"Times New Roman",serif' },
   { n: 'Arredondada', f: '"Trebuchet MS","Nunito",system-ui,sans-serif' },
   { n: 'Serifa', f: 'Georgia,"Times New Roman",serif' },
   { n: 'Máquina', f: '"Courier New",ui-monospace,monospace' },

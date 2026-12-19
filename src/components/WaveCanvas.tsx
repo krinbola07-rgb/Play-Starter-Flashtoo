@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { COLORS, THEMES } from '../lib/psConstants';
+import { sanitizeCssImageUrl } from '../lib/securityHelpers';
 import type { SettingsState, TileItem } from '../types/ps';
 
 interface WaveCanvasProps {
@@ -10,8 +11,9 @@ interface WaveCanvasProps {
 }
 
 export function getBgStyleForGame(item: TileItem): string {
-  if (item.bg) {
-    return `linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.05) 60%),url("${item.bg}") center/cover`;
+  const safeBg = sanitizeCssImageUrl(item.bg);
+  if (safeBg) {
+    return `linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.05) 60%),url("${safeBg}") center/cover`;
   }
   const c1 = item.c1 || '#0f3f9a';
   const c2 = item.c2 || '#061a4d';
@@ -153,8 +155,9 @@ export const WaveCanvas: React.FC<WaveCanvasProps> = ({
   } else if (settings.bgMode === 2) {
     cbgStyle.background = `linear-gradient(160deg,${C1.c},${C2.c})`;
   } else if (settings.bgMode === 3) {
-    if (photo) {
-      cbgStyle.background = `#000 url("${photo}") center/cover no-repeat`;
+    const safePhoto = sanitizeCssImageUrl(photo);
+    if (safePhoto) {
+      cbgStyle.background = `#000 url("${safePhoto}") center/cover no-repeat`;
       cbgStyle.filter = `blur(${settings.blur * 2}px)`;
       cbgStyle.transform = settings.blur ? 'scale(1.12)' : 'none';
     } else {

@@ -14,6 +14,10 @@ export interface GameEntry {
   platformLabel?: string;
   desc: string;
   folderGames?: GameEntry[];
+  isUserFolder?: boolean;
+  isUgc?: boolean;
+  sandboxed?: boolean;
+  htmlContent?: string;
 }
 
 export interface TileItem {
@@ -23,9 +27,8 @@ export interface TileItem {
   game?: boolean;
   kind?: 'swf' | 'html' | 'rom' | 'folder';
   sys?: boolean;
-  icon?: 'web' | 'per' | 'cfg' | 'prof' | 'news' | 'lib';
+  icon?: 'web' | 'per' | 'cfg' | 'prof' | 'news' | 'lib' | 'store';
   badge?: string;
-  favorite?: boolean;
   c1?: string;
   c2?: string;
   cover?: string;
@@ -37,6 +40,10 @@ export interface TileItem {
   platformLabel?: string;
   emptySlot?: boolean;
   folderGames?: GameEntry[];
+  isUserFolder?: boolean;
+  isUgc?: boolean;
+  sandboxed?: boolean;
+  htmlContent?: string;
 }
 
 export interface SettingsState {
@@ -69,6 +76,7 @@ export type AppMode =
   | 'news'
   | 'library'
   | 'folder'
+  | 'store'
   | 'web'
   | 'launch'
   | 'play'
@@ -98,6 +106,8 @@ export interface PanelItem {
   fmt?: (v: number) => string;
   opts?: string[];
   val?: () => string;
+  boolVal?: () => boolean;
+  readOnly?: boolean;
   run?: () => void;
 }
 
@@ -105,6 +115,7 @@ export interface MenuOption {
   label: string;
   sub?: string;
   on?: boolean;
+  iconName?: string;
   run: (item: MenuOption) => void;
 }
 

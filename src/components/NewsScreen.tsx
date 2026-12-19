@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   Bell,
   CheckCheck,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Eye,
   MessageCircle,
   Trash2,
@@ -20,12 +22,14 @@ import {
   type ProfileViewRecord,
 } from '../firebase';
 import { playMoveSound, playOkSound, unlockAudio } from '../lib/psAudio';
+import { sanitizePhotoUrl } from '../lib/securityHelpers';
 import {
   formatRelativeTimePt,
   type GroupedNotificationItem,
   groupNotifications,
   type NotificationItem,
 } from '../lib/socialHelpers';
+import { Ps4WhatsNewIcon } from './Ps4Icons';
 
 export interface ProfileNavigationIntent {
   kind: 'chat' | 'profile' | 'requests';
@@ -78,6 +82,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   const [showViewers, setShowViewers] = useState(false);
   const [viewers, setViewers] = useState<ProfileViewRecord[]>([]);
   const [loadingViewers, setLoadingViewers] = useState(false);
+  const [expandedMsgKeys, setExpandedMsgKeys] = useState<Record<string, boolean>>({});
 
   const grouped = useMemo(() => groupNotifications(notifications), [notifications]);
   const unreadIds = useMemo(
@@ -116,6 +121,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
     if (!open) {
       setShowViewers(false);
       setFilter('all');
+      setExpandedMsgKeys({});
       return;
     }
     if (authUser) {
@@ -235,7 +241,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
         <header className="psn-head">
           <div className="psn-head-title">
             <div className="psn-hero-orb" aria-hidden="true">
-              {showViewers ? <Eye /> : <Bell />}
+              {showViewers ? <Eye /> : <Ps4WhatsNewIcon />}
             </div>
             <div>
               <h1>{showViewers ? 'Quem analisou seu perfil' : 'Novidades'}</h1>
@@ -368,12 +374,12 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                   <div
                     className="psn-avatar"
                     style={
-                      v.viewerPhotoUrl
-                        ? { background: `url("${v.viewerPhotoUrl}") center/cover` }
+                      sanitizePhotoUrl(v.viewerPhotoUrl)
+                        ? { background: `url("${sanitizePhotoUrl(v.viewerPhotoUrl)}") center/cover` }
                         : undefined
                     }
                   >
-                    {!v.viewerPhotoUrl && <span>{(v.viewerName || 'P')[0].toUpperCase()}</span>}
+                    {!sanitizePhotoUrl(v.viewerPhotoUrl) && <span>{(v.viewerName || 'P')[0].toUpperCase()}</span>}
                   </div>
                   <div className="psn-body">
                     <strong>{v.viewerName}</strong>
@@ -406,28 +412,108 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
           </div>
         ) : (
           <div key={filter} className="psn-list">
-            {filtered.map((item, idx) => (
-              <button
-                key={item.key}
-                type="button"
-                className={`psn-item${item.read ? '' : ' unread'}`}
-                style={{ '--k': Math.min(idx, 12) } as React.CSSProperties}
-                onClick={() => void handleItemClick(item)}
-              >
-                <div className={`psn-icon kind-${item.type}`}>{renderIcon(item.type)}</div>
-                <div className="psn-body">
-                  <strong>{item.title}</strong>
-                  <span className="psn-subline">
-                    {item.subtitle ? item.subtitle : typeLabel(item.type)}
-                  </span>
-                </div>
-                <div className="psn-meta">
-                  {!item.read && <i className="psn-dot" aria-label="Não lida" />}
-                  <span className="psn-time">{formatRelativeTimePt(item.updatedAtMs)}</span>
-                </div>
-                <ChevronRight className="psn-arrow" aria-hidden="true" />
-              </button>
-            ))}
+            {filtered.map((item, idx) => {
+              const isMessage = item.type === 'message';
+              const isExpanded = Boolean(expandedMsgKeys[item.key]);
+              const previews = item.recentMessages.length > 0 ? item.recentMessages : [];
+
+              if (isMessage) {
+                return (
+                  <div
+                    key={item.key}
+                    className={`psn-msg-group${item.read ? '' : ' unread'}${isExpanded ? ' expanded' : ''}`}
+                    style={{ '--k': Math.min(idx, 12) } as React.CSSProperties}
+                  >
+                    <div className="psn-item psn-item-inner">
+                      <button
+                        type="button"
+                        className="psn-item-main"
+                        onClick={() => void handleItemClick(item)}
+                      >
+                        <div className={`psn-icon kind-${item.type}`}>{renderIcon(item.type)}</div>
+                        <div className="psn-body">
+                          <strong>{item.title}</strong>
+                          <span className="psn-subline">
+                            {item.subtitle ? item.subtitle : typeLabel(item.type)}
+                          </span>
+                        </div>
+                        <div className="psn-meta">
+                          {!item.read && <i className="psn-dot" aria-label="Não lida" />}
+                          <span className="psn-time">{formatRelativeTimePt(item.updatedAtMs)}</span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="psn-msg-expand"
+                        aria-expanded={isExpanded}
+                        aria-label={isExpanded ? 'Ocultar mensagens recentes' : 'Ver mensagens recentes'}
+                        title={isExpanded ? 'Ocultar mensagens' : 'Ver mensagens'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          unlockAudio();
+                          playMoveSound();
+                          setExpandedMsgKeys((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                          if (!item.read) {
+                            void markNotificationsRead(item.ids).catch(() => {});
+                          }
+                        }}
+                      >
+                        {isExpanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="psn-msg-list">
+                        {previews.length === 0 ? (
+                          <div className="psn-msg-preview muted">
+                            Sem prévia de texto disponível.
+                          </div>
+                        ) : (
+                          previews.map((text, mIdx) => (
+                            <div key={`${item.key}_m_${mIdx}`} className="psn-msg-preview">
+                              <MessageCircle className="psn-msg-preview-ico" aria-hidden="true" />
+                              <span>{text}</span>
+                            </div>
+                          ))
+                        )}
+                        <button
+                          type="button"
+                          className="psn-msg-open-btn"
+                          onClick={() => void handleItemClick(item)}
+                        >
+                          <span>Abrir conversa com {item.actorName}</span>
+                          <ChevronRight aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`psn-item${item.read ? '' : ' unread'}`}
+                  style={{ '--k': Math.min(idx, 12) } as React.CSSProperties}
+                  onClick={() => void handleItemClick(item)}
+                >
+                  <div className={`psn-icon kind-${item.type}`}>{renderIcon(item.type)}</div>
+                  <div className="psn-body">
+                    <strong>{item.title}</strong>
+                    <span className="psn-subline">
+                      {item.subtitle ? item.subtitle : typeLabel(item.type)}
+                    </span>
+                  </div>
+                  <div className="psn-meta">
+                    {!item.read && <i className="psn-dot" aria-label="Não lida" />}
+                    <span className="psn-time">{formatRelativeTimePt(item.updatedAtMs)}</span>
+                  </div>
+                  <ChevronRight className="psn-arrow" aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Eye, MessageCircle, Star, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
+import { Bell, Eye, MessageCircle, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 
 export type PsBannerKind =
   | 'message'
@@ -7,7 +7,6 @@ export type PsBannerKind =
   | 'friend_accepted'
   | 'friend_removed'
   | 'profile_view'
-  | 'favorite'
   | 'info';
 
 export interface PsBannerItem {
@@ -36,8 +35,6 @@ function renderBannerIcon(kind: PsBannerKind) {
       return <UserMinus aria-hidden="true" />;
     case 'profile_view':
       return <Eye aria-hidden="true" />;
-    case 'favorite':
-      return <Star aria-hidden="true" fill="currentColor" />;
     default:
       return <Bell aria-hidden="true" />;
   }

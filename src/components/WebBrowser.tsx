@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ExternalLink, Search, X } from 'lucide-react';
 import { playMoveSound, playOkSound, unlockAudio } from '../lib/psAudio';
 import {
   enc,
@@ -286,13 +287,15 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({
         <button
           type="button"
           id="wback"
+          className="wbar-ico"
           title="Voltar"
+          aria-label="Voltar"
           onClick={() => {
             unlockAudio();
             handleBack();
           }}
         >
-          ‹
+          <ArrowLeft aria-hidden="true" />
         </button>
         <div className="wfield">
           <input
@@ -323,37 +326,42 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({
             type="button"
             id="wclr"
             title="Limpar"
+            aria-label="Limpar endereço"
             onClick={() => {
               unlockAudio();
               setBarValue('');
             }}
           >
-            ✕
+            <X aria-hidden="true" />
           </button>
         </div>
         <button
           type="button"
           id="wgo"
+          className="wbar-ico"
           title="Pesquisar"
+          aria-label="Pesquisar"
           onClick={() => {
             unlockAudio();
             playOkSound();
             executeSearch(barValue);
           }}
         >
-          Ir
+          <Search aria-hidden="true" />
         </button>
         <button
           type="button"
           id="wext"
+          className="wbar-ico"
           title="Abrir em nova aba"
+          aria-label="Abrir em nova aba"
           onClick={() => {
             unlockAudio();
             if (view === 'view' && currentUrl) window.open(currentUrl, '_blank', 'noopener');
             else openGoogleOut();
           }}
         >
-          ↗
+          <ExternalLink aria-hidden="true" />
         </button>
       </div>
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AboutScreen } from './components/AboutScreen';
+import { FolderModal, type FolderModalState } from './components/FolderModal';
 import { FolderScreen } from './components/FolderScreen';
 import { GameLaunch } from './components/GameLaunch';
 import { type CropTargetKind, ImageCropModal } from './components/ImageCropModal';
@@ -15,6 +16,7 @@ import {
 } from './components/PsNotificationBanner';
 import { QuickMenu } from './components/QuickMenu';
 import { SettingsPanel } from './components/SettingsPanel';
+import { StoreScreen } from './components/StoreScreen';
 import { getRectFromElement, TileRow } from './components/TileRow';
 import { TopBar } from './components/TopBar';
 import { VirtualPad } from './components/VirtualPad';
@@ -26,6 +28,7 @@ import {
   getConnectedSessionUids,
   loadUserProfile,
   type PlayerStatus,
+  recordGlobalGameSession,
   saveUserProfile,
   signInWithEmailGoogle,
   signOutAccount,
@@ -34,6 +37,7 @@ import {
   switchToGuestSession,
   switchToSavedSession,
   syncMyPublicProfile,
+  updateMyPrivacy,
   updatePresenceStatus,
 } from './firebase';
 import {
@@ -50,6 +54,26 @@ import {
 } from './lib/accountStorage';
 import { moderateBio } from './lib/bioModeration';
 import {
+  assignGameToUserFolder,
+  createUserFolder,
+  deleteUserFolder,
+  loadUserFolders,
+  mergeGamesWithUserFolders,
+  renameUserFolder,
+  saveUserFolders,
+  toggleGameInUserFolder,
+  type UserFolderRecord,
+} from './lib/customFolders';
+import {
+  buildCustomFontFromFile,
+  buildFontFamilyCss,
+  type CustomFontRecord,
+  loadCustomFont,
+  MAX_CUSTOM_FONT_BYTES,
+  parseFontUrlOrName,
+  saveCustomFont,
+} from './lib/customFont';
+import {
   addGuestFriendByName,
   type GuestFriendEntry,
   loadGuestBio,
@@ -63,19 +87,31 @@ import {
   getPresenceMeta,
   getProfileAccentPreset,
   loadCustomPresence,
-  loadFavorites,
   loadPlayStats,
   loadProfileAccent,
   type PlayStatsMap,
   PROFILE_ACCENTS,
   recordPlaySession,
   saveCustomPresence,
-  saveFavorites,
   saveProfileAccent,
-  sortGamesWithFavorites,
-  toggleFavoriteId,
 } from './lib/playerData';
+import {
+  type InstalledUgcRecord,
+  installedUgcToGameEntries,
+  installUgcRecord,
+  loadInstalledUgc,
+  type UgcGameRecord,
+  uninstallUgcRecord,
+} from './lib/playStoreHelpers';
 import { maskEmail } from './lib/maskEmail';
+import {
+  formatNameCooldownPt,
+  getNameChangeCooldownState,
+  loadPrivacySettings,
+  type PrivacySettings,
+  sanitizeCssImageUrl,
+  savePrivacySettings,
+} from './lib/securityHelpers';
 import {
   formatBadgeCount,
   groupNotifications,
@@ -226,9 +262,6 @@ export default function App() {
   const [banner, setBanner] = useState<string>(() =>
     loadScopedAsset(localStorage, 'ps_banner', getStorageScope(null))
   );
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    loadFavorites(localStorage, getStorageScope(null))
-  );
   const [playStats, setPlayStats] = useState<PlayStatsMap>(() =>
     loadPlayStats(localStorage, getStorageScope(null))
   );
@@ -244,6 +277,20 @@ export default function App() {
   const [guestFriends, setGuestFriends] = useState<GuestFriendEntry[]>(() =>
     loadGuestFriends(localStorage, getStorageScope(null))
   );
+  const [userFolders, setUserFolders] = useState<UserFolderRecord[]>(() =>
+    loadUserFolders(localStorage, getStorageScope(null))
+  );
+  const [installedUgc, setInstalledUgc] = useState<InstalledUgcRecord[]>(() =>
+    loadInstalledUgc(localStorage, getStorageScope(null))
+  );
+  const [customFont, setCustomFont] = useState<CustomFontRecord | null>(() =>
+    loadCustomFont(localStorage, getStorageScope(null))
+  );
+  const [privacy, setPrivacy] = useState<PrivacySettings>(() =>
+    loadPrivacySettings(localStorage, getStorageScope(null))
+  );
+  const [settingsTab, setSettingsTab] = useState<'general' | 'security'>('general');
+  const [lastNameChangeAtMs, setLastNameChangeAtMs] = useState<number | null>(null);
   const [photoTint, setPhotoTint] = useState<[string, string] | null>(null);
 
   const [savedAccounts, setSavedAccounts] = useState<SavedAccountSlot[]>(() =>
@@ -285,7 +332,9 @@ export default function App() {
   const [newsOpen, setNewsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [folderOpen, setFolderOpen] = useState(false);
-  const [activeFolder, setActiveFolder] = useState<GameEntry | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [folderModalState, setFolderModalState] = useState<FolderModalState>(null);
+  const [storeOpen, setStoreOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [profileIntent, setProfileIntent] = useState<ProfileNavigationIntent | null>(null);
@@ -314,9 +363,14 @@ export default function App() {
   const [launchingGame, setLaunchingGame] = useState<TileItem | null>(null);
   const [launchProgressReady, setLaunchProgressReady] = useState(false);
   const [launchEmptyNotice, setLaunchEmptyNotice] = useState(false);
-  const playStartRef = useRef<{ gameId: string; name: string; cover?: string; startedAt: number } | null>(
-    null
-  );
+  const playStartRef = useRef<{
+    gameId: string;
+    name: string;
+    cover?: string;
+    startedAt: number;
+    sourceKind: 'builtin' | 'ugc' | 'rom';
+    isUgc?: boolean;
+  } | null>(null);
   const localRomUrlRef = useRef<string | null>(null);
 
   const artRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -329,12 +383,14 @@ export default function App() {
   const newsRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
   const folderRef = useRef<HTMLDivElement | null>(null);
+  const storeRef = useRef<HTMLDivElement | null>(null);
   const folderReturnRef = useRef<'home' | 'library'>('home');
   const webRef = useRef<HTMLDivElement | null>(null);
   const launchRef = useRef<HTMLDivElement | null>(null);
   const fphotoRef = useRef<HTMLInputElement | null>(null);
   const favatarRef = useRef<HTMLInputElement | null>(null);
   const fbannerRef = useRef<HTMLInputElement | null>(null);
+  const ffontRef = useRef<HTMLInputElement | null>(null);
 
   const setMode = useCallback((m: AppMode) => {
     setModeState(m);
@@ -372,18 +428,21 @@ export default function App() {
     setPhoto(loadScopedAsset(localStorage, 'ps_photo', scope));
     setAvatar(loadScopedAsset(localStorage, 'ps_avatar', scope));
     setBanner(loadScopedAsset(localStorage, 'ps_banner', scope));
-    setFavoriteIds(loadFavorites(localStorage, scope));
     setPlayStats(loadPlayStats(localStorage, scope));
     setCustomPresence(loadCustomPresence(localStorage, scope));
     setProfileAccent(loadProfileAccent(localStorage, scope));
     setGuestBio(loadGuestBio(localStorage, scope));
     setGuestFriends(loadGuestFriends(localStorage, scope));
+    setUserFolders(loadUserFolders(localStorage, scope));
+    setInstalledUgc(loadInstalledUgc(localStorage, scope));
+    setCustomFont(loadCustomFont(localStorage, scope));
+    setPrivacy(loadPrivacySettings(localStorage, scope));
     setPhotoTint(null);
   }, []);
 
   const showPsBanner = useCallback(
     (item: Omit<PsBannerItem, 'id'>, options?: { silent?: boolean; durationMs?: number }) => {
-      if (customPresence.mode === 'dnd' && item.kind !== 'favorite' && item.kind !== 'info') {
+      if (customPresence.mode === 'dnd' && item.kind !== 'info') {
         return;
       }
       setPsBanner({ ...item, id: `${Date.now()}_${Math.random()}` });
@@ -436,6 +495,7 @@ export default function App() {
           if (!active) return;
           if (profile?.accountName) {
             setSavedAccountName(profile.accountName);
+            setLastNameChangeAtMs(profile.lastNameChangeAtMs ?? null);
             applyAccountScope(user.uid, profile.accountName);
             rememberAccountSlot(user, profile.accountName);
             void syncMyPublicProfile({
@@ -446,6 +506,7 @@ export default function App() {
             }).catch(() => {});
           } else {
             setSavedAccountName('');
+            setLastNameChangeAtMs(null);
             rememberAccountSlot(
               user,
               user.displayName || (user.email?.split('@')[0] ?? 'Player')
@@ -456,6 +517,7 @@ export default function App() {
         }
       } else {
         setSavedAccountName('');
+        setLastNameChangeAtMs(null);
         applyAccountScope(null);
       }
       if (active) setAuthReady(true);
@@ -511,7 +573,6 @@ export default function App() {
           friend_accepted: 'Amizade aceita',
           friend_removed: 'Lista de amigos',
           profile_view: 'Visita no perfil',
-          favorite: 'Favoritos',
           info: 'Novidades',
         };
         const bodyMap: Record<PsBannerKind, string> = {
@@ -520,7 +581,6 @@ export default function App() {
           friend_accepted: `${freshUnread.actorName} aceitou seu pedido`,
           friend_removed: `${freshUnread.actorName} atualizou a amizade`,
           profile_view: `${freshUnread.actorName} analisou seu perfil`,
-          favorite: '',
           info: '',
         };
         showPsBanner({
@@ -693,9 +753,58 @@ export default function App() {
     R.setProperty('--ac', A.b);
     R.setProperty('--acg', A.g);
     R.setProperty('--tk', String(tileScale));
-    R.setProperty('--ff', (FONTS[settings.font] || FONTS[0]).f);
+    R.setProperty(
+      '--ff',
+      customFont ? customFont.familyCss : (FONTS[settings.font] || FONTS[0]).f
+    );
     document.body.classList.toggle('noanim', !settings.anim);
-  }, [settings, photoTint, tileScale]);
+  }, [settings, customFont, photoTint, tileScale]);
+
+  // Apply imported custom font via FontFace API or Google Fonts stylesheet
+  useEffect(() => {
+    const linkId = 'ps-custom-font-link';
+    let cancelled = false;
+    const existingLink = document.getElementById(linkId) as HTMLLinkElement | null;
+
+    if (!customFont) {
+      if (existingLink) existingLink.remove();
+      return;
+    }
+
+    if (customFont.source === 'url' && customFont.stylesheetUrl) {
+      if (existingLink) {
+        if (existingLink.href !== customFont.stylesheetUrl) {
+          existingLink.href = customFont.stylesheetUrl;
+        }
+      } else {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = customFont.stylesheetUrl;
+        document.head.appendChild(link);
+      }
+      return;
+    }
+
+    if (existingLink) existingLink.remove();
+
+    if (customFont.source === 'file' && customFont.dataUrl && typeof FontFace !== 'undefined') {
+      const face = new FontFace(customFont.name, `url("${customFont.dataUrl}")`);
+      face
+        .load()
+        .then((loaded) => {
+          if (cancelled) return;
+          document.fonts.add(loaded);
+        })
+        .catch(() => {
+          // keep fallback stack gracefully
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [customFont]);
 
   // Smoothly duck background music based on the active screen
   useEffect(() => {
@@ -708,6 +817,7 @@ export default function App() {
       mode === 'news' ||
       mode === 'library' ||
       mode === 'folder' ||
+      mode === 'store' ||
       mode === 'app' ||
       mode === 'about' ||
       mode === 'menu'
@@ -751,18 +861,36 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const allBaseGames = useMemo<GameEntry[]>(() => {
+    const installedEntries = installedUgcToGameEntries(installedUgc);
+    return [...games, ...installedEntries];
+  }, [games, installedUgc]);
+
+  const mergedFolders = useMemo(
+    () => mergeGamesWithUserFolders(allBaseGames, userFolders),
+    [allBaseGames, userFolders]
+  );
+
+  const menuGames = mergedFolders.menuGames;
+  const activeFolder = useMemo(
+    () => menuGames.find((g) => g.kind === 'folder' && g.id === activeFolderId) || null,
+    [activeFolderId, menuGames]
+  );
+
+  const activeUnreadCount = useMemo(
+    () => (authUser ? groupNotifications(notifications).filter((g) => !g.read).length : 0),
+    [authUser, notifications]
+  );
+
   const items = useMemo<TileItem[]>(() => {
-    const favSet = new Set(favoriteIds);
-    const orderedGames = sortGamesWithFavorites(games, favoriteIds);
     const gameTiles: TileItem[] =
-      orderedGames.length > 0
-        ? orderedGames.map((g) => ({
+      menuGames.length > 0
+        ? menuGames.map((g) => ({
             id: g.id,
             name: g.name,
             desc: g.desc,
             game: true,
             kind: g.kind,
-            favorite: favSet.has(g.id),
             c1: g.c1,
             c2: g.c2,
             cover: g.cover,
@@ -773,13 +901,17 @@ export default function App() {
             core: g.core,
             platformLabel: g.platformLabel,
             folderGames: g.folderGames,
+            isUserFolder: g.isUserFolder,
+            isUgc: g.isUgc,
+            sandboxed: g.sandboxed,
+            htmlContent: g.htmlContent,
           }))
         : gamesLoaded
         ? [
             {
               id: 'empty_slot',
               name: 'Adicionar Jogos',
-              desc: 'Coloque ROMs (GBA, SNES, N64, NDS, PS1, PSP, Mega Drive, NES), .swf ou .html na pasta jogos/ e imagens com o mesmo nome em covers/ e backgrounds/.',
+              desc: 'Coloque ROMs (GBA, SNES, N64, NDS, PS1, PSP, Mega Drive, NES), .swf ou .html na pasta jogos/ ou baixe jogos na Play Store.',
               game: true,
               emptySlot: true,
               c1: '#ff8a1f',
@@ -788,19 +920,23 @@ export default function App() {
           ]
         : [];
 
-    const activeUnreadCount = authUser
-      ? groupNotifications(notifications).filter((g) => !g.read).length
-      : 0;
     const newsBadge = formatBadgeCount(activeUnreadCount);
 
     return [
       ...gameTiles,
       {
+        id: 'store',
+        sys: true,
+        name: 'Play Store',
+        icon: 'store',
+        desc: 'Hot, mais tempo jogado no mundo e jogos HTML da comunidade.',
+      },
+      {
         id: 'lib',
         sys: true,
         name: 'Biblioteca',
         icon: 'lib',
-        desc: 'Todos os jogos em grade, busca rápida, favoritos e recentes.',
+        desc: 'Todos os jogos em grade, pastas, busca rápida e recentes.',
       },
       {
         id: 'news',
@@ -839,7 +975,7 @@ export default function App() {
         desc: 'Ajuste o PS do seu jeito.',
       },
     ];
-  }, [authUser, favoriteIds, games, gamesLoaded, notifications]);
+  }, [activeUnreadCount, gamesLoaded, menuGames]);
 
   useEffect(() => {
     if (sel >= items.length) {
@@ -958,7 +1094,7 @@ export default function App() {
     (folder: GameEntry, returnTo: 'home' | 'library', rect: RectBox | null) => {
       appRectRef.current = rect;
       folderReturnRef.current = returnTo;
-      setActiveFolder(folder);
+      setActiveFolderId(folder.id);
       setMode('busy');
       setHomeAway(true);
       if (returnTo === 'library') {
@@ -987,6 +1123,30 @@ export default function App() {
         setHomeAway(false);
         setMode('home');
       }
+    });
+  }, [mode, setMode, settings.anim]);
+
+  const openStore = useCallback(
+    (rect: RectBox | null) => {
+      appRectRef.current = rect;
+      setMode('busy');
+      setHomeAway(true);
+      setStoreOpen(true);
+      requestAnimationFrame(() => {
+        runRevealAnim(storeRef.current, rect, settings.anim, () => setMode('store'));
+      });
+    },
+    [setMode, settings.anim]
+  );
+
+  const closeStore = useCallback(() => {
+    if (mode !== 'store') return;
+    setMode('busy');
+    playBackSound();
+    runConcealAnim(storeRef.current, appRectRef.current, settings.anim, () => {
+      setStoreOpen(false);
+      setHomeAway(false);
+      setMode('home');
     });
   }, [mode, setMode, settings.anim]);
 
@@ -1097,6 +1257,7 @@ export default function App() {
               const u = await signInWithEmailGoogle();
               setConnectedUids(getConnectedSessionUids());
               const profile = await loadUserProfile(u.uid);
+              setLastNameChangeAtMs(profile?.lastNameChangeAtMs ?? null);
               if (profile?.accountName) {
                 setSavedAccountName(profile.accountName);
                 applyAccountScope(u.uid, profile.accountName);
@@ -1118,8 +1279,15 @@ export default function App() {
       {
         k: 'name',
         label: 'Nome da conta',
-        desc: 'Toque para editar o nome exibido no topo.',
+        desc: (() => {
+          if (!authUser) return 'Toque para editar o nome exibido no topo.';
+          const cd = getNameChangeCooldownState(lastNameChangeAtMs);
+          return cd.allowed
+            ? 'Toque para editar (após trocar, aguarde 7 dias).'
+            : `Troca bloqueada: ${formatNameCooldownPt(cd.remainingMs)}.`;
+        })(),
         type: 'text',
+        readOnly: authUser ? !getNameChangeCooldownState(lastNameChangeAtMs).allowed : false,
       },
       {
         k: 'fs',
@@ -1193,12 +1361,121 @@ export default function App() {
       authUser,
       handleSettingsSignOut,
       handleSettingsSwitchAccount,
+      lastNameChangeAtMs,
       openAbout,
       rememberAccountSlot,
       showToast,
       updateSettings,
     ]
   );
+
+  const togglePrivacySetting = useCallback(
+    (key: keyof PrivacySettings, label: string) => {
+      setPrivacy((prev) => {
+        const next: PrivacySettings = { ...prev, [key]: !prev[key] };
+        savePrivacySettings(localStorage, activeScopeRef.current, next);
+        if (authUser) {
+          void updateMyPrivacy(authUser, next).catch(() => {
+            showToast('Não foi possível sincronizar privacidade agora.');
+          });
+        }
+        showToast(`${label}: ${next[key] ? 'Visível' : 'Oculto'}`);
+        return next;
+      });
+    },
+    [authUser, showToast]
+  );
+
+  const securityPanelItems = useMemo<PanelItem[]>(() => {
+    const cd = getNameChangeCooldownState(lastNameChangeAtMs);
+    return [
+      {
+        k: 'showPlayedGames',
+        label: 'Mostrar jogos jogados',
+        desc: 'Permite que outros jogadores vejam sua lista de jogos jogados.',
+        type: 'bool',
+        boolVal: () => privacy.showPlayedGames,
+        run: () => togglePrivacySetting('showPlayedGames', 'Jogos jogados'),
+      },
+      {
+        k: 'showPlayTime',
+        label: 'Mostrar tempo de uso',
+        desc: 'Exibe seu tempo total jogado para quem visitar seu perfil.',
+        type: 'bool',
+        boolVal: () => privacy.showPlayTime,
+        run: () => togglePrivacySetting('showPlayTime', 'Tempo de uso'),
+      },
+      {
+        k: 'showFollowers',
+        label: 'Mostrar seguidores',
+        desc: 'Exibe sua contagem e lista de seguidores no perfil.',
+        type: 'bool',
+        boolVal: () => privacy.showFollowers,
+        run: () => togglePrivacySetting('showFollowers', 'Seguidores'),
+      },
+      {
+        k: 'showFriends',
+        label: 'Mostrar amizades',
+        desc: 'Exibe suas amizades confirmadas para outros jogadores.',
+        type: 'bool',
+        boolVal: () => privacy.showFriends,
+        run: () => togglePrivacySetting('showFriends', 'Amizades'),
+      },
+      {
+        k: 'showFollowing',
+        label: 'Mostrar quem sigo',
+        desc: 'Permite ver quais perfis você segue.',
+        type: 'bool',
+        boolVal: () => privacy.showFollowing,
+        run: () => togglePrivacySetting('showFollowing', 'Quem sigo'),
+      },
+      {
+        k: 'showProfileViews',
+        label: 'Mostrar visitas no perfil',
+        desc: 'Mantém seu registro de visitas privado apenas para você.',
+        type: 'bool',
+        boolVal: () => privacy.showProfileViews,
+        run: () => togglePrivacySetting('showProfileViews', 'Visitas no perfil'),
+      },
+      {
+        k: 'showActivityStatus',
+        label: 'Mostrar status e jogo atual',
+        desc: 'Mostra se você está online ou qual jogo está aberto agora.',
+        type: 'bool',
+        boolVal: () => privacy.showActivityStatus,
+        run: () => togglePrivacySetting('showActivityStatus', 'Status online'),
+      },
+      {
+        k: 'discoverableByEmail',
+        label: 'Permitir busca por e-mail',
+        desc: 'Controla se sua conta pode ser localizada através do e-mail.',
+        type: 'bool',
+        boolVal: () => privacy.discoverableByEmail,
+        run: () => togglePrivacySetting('discoverableByEmail', 'Busca por e-mail'),
+      },
+      {
+        k: 'nameCooldown',
+        label: 'Troca de nome da conta',
+        desc: authUser
+          ? cd.allowed
+            ? 'Você pode alterar seu nome agora. Após trocar, há espera de 7 dias.'
+            : `Para evitar spam, aguarde ${formatNameCooldownPt(cd.remainingMs)} para trocar novamente.`
+          : 'Conecte sua conta para ativar a proteção de 7 dias na troca de nome.',
+        type: 'action',
+        readOnly: true,
+        val: () => (authUser ? (cd.allowed ? 'Liberada' : formatNameCooldownPt(cd.remainingMs)) : 'Sem conta'),
+        run: () => {
+          showToast(
+            authUser
+              ? cd.allowed
+                ? 'Troca de nome disponível na aba Geral.'
+                : `Aguarde ${formatNameCooldownPt(cd.remainingMs)} para trocar o nome.`
+              : 'Conecte uma conta primeiro.'
+          );
+        },
+      },
+    ];
+  }, [authUser, lastNameChangeAtMs, privacy, showToast, togglePrivacySetting]);
 
   const personalizePanelItems = useMemo<PanelItem[]>(
     () => [
@@ -1282,10 +1559,43 @@ export default function App() {
       {
         k: 'font',
         label: 'Fonte',
-        desc: 'Muda o estilo das letras do PS.',
+        desc: customFont
+          ? `Usando fonte importada "${customFont.name}". Remova para voltar às padrões.`
+          : 'Muda o estilo das letras do PS.',
         type: 'choice',
         opts: FONTS.map((f) => f.n),
       },
+      {
+        k: 'importFontFile',
+        label: 'Importar arquivo de fonte',
+        desc: 'Envie uma fonte .ttf, .otf, .woff ou .woff2 (até 1,5 MB).',
+        type: 'action',
+        val: () => (customFont?.source === 'file' ? `${customFont.name} ›` : 'Escolher ›'),
+        run: () => ffontRef.current?.click(),
+      },
+      {
+        k: 'importFontUrl',
+        label: 'Importar fonte do Google Fonts',
+        desc: 'Digite o nome (ex: Orbitron, Cinzel, Bungee) ou cole um link https://fonts.googleapis.com.',
+        type: 'url',
+        val: () => (customFont?.source === 'url' ? customFont.name : 'Digitar nome ou link ›'),
+      },
+      ...(customFont
+        ? [
+            {
+              k: 'clearCustomFont',
+              label: 'Remover fonte importada',
+              desc: `Desativa "${customFont.name}" e volta para a fonte padrão.`,
+              type: 'action' as const,
+              val: () => 'Remover ›',
+              run: () => {
+                setCustomFont(null);
+                saveCustomFont(localStorage, activeScopeRef.current, null);
+                showToast('Fonte importada removida');
+              },
+            },
+          ]
+        : []),
       {
         k: 'gamebg',
         label: 'Fundo do jogo ao selecionar',
@@ -1365,15 +1675,22 @@ export default function App() {
           }));
           setPhoto('');
           setPhotoTint(null);
+          setCustomFont(null);
+          saveCustomFont(localStorage, activeScopeRef.current, null);
           saveScopedAsset(localStorage, 'ps_photo', activeScopeRef.current, '');
           showToast('Visual restaurado');
         },
       },
     ],
-    [photo, avatar, banner, profileAccent, showToast, updateSettings]
+    [photo, avatar, banner, customFont, profileAccent, showToast, updateSettings]
   );
 
-  const currentPanelItems = activePanel === 'set' ? settingsPanelItems : personalizePanelItems;
+  const currentPanelItems =
+    activePanel === 'set'
+      ? settingsTab === 'security'
+        ? securityPanelItems
+        : settingsPanelItems
+      : personalizePanelItems;
 
   const openPanel = useCallback(
     (which: 'set' | 'per', rect: RectBox | null) => {
@@ -1381,6 +1698,7 @@ export default function App() {
       setMode('busy');
       setHomeAway(true);
       setActivePanel(which);
+      if (which === 'set') setSettingsTab('general');
       setPanelIdx(0);
       setEditing(false);
       requestAnimationFrame(() => {
@@ -1393,7 +1711,7 @@ export default function App() {
 
   const openWeb = useCallback(
     (idx: number) => {
-      const rect = getRectFromElement(artRefs.current[idx]);
+      const rect = idx >= 0 ? getRectFromElement(artRefs.current[idx]) : null;
       appRectRef.current = rect;
       setMode('busy');
       setHomeAway(true);
@@ -1440,7 +1758,17 @@ export default function App() {
       durationMs,
     });
     setPlayStats(next);
-  }, []);
+    if (authUser?.emailVerified) {
+      void recordGlobalGameSession({
+        user: authUser,
+        gameId: active.gameId,
+        gameName: active.name,
+        durationMs,
+        sourceKind: active.sourceKind,
+        isUgc: active.isUgc,
+      });
+    }
+  }, [authUser]);
 
   const revokeLocalRomUrl = useCallback(() => {
     if (localRomUrlRef.current) {
@@ -1467,6 +1795,7 @@ export default function App() {
       appRectRef.current = rect;
       setLibraryOpen(false);
       setFolderOpen(false);
+      setStoreOpen(false);
       setProfileOpen(false);
       setMode('busy');
       setHomeAway(true);
@@ -1483,13 +1812,15 @@ export default function App() {
           );
           clearTimeout(launchTimerRef.current);
           launchTimerRef.current = setTimeout(() => {
-            if (game.swf || game.url || (game.rom && game.core)) {
+            if (game.swf || game.url || game.htmlContent || (game.rom && game.core)) {
               if (!game.emptySlot) {
                 playStartRef.current = {
                   gameId: game.id,
                   name: game.name,
                   cover: game.cover,
                   startedAt: Date.now(),
+                  sourceKind: game.isUgc ? 'ugc' : game.rom ? 'rom' : 'builtin',
+                  isUgc: game.isUgc,
                 };
               }
               setPlayClosing(false);
@@ -1529,6 +1860,9 @@ export default function App() {
           rom: game.rom,
           core: game.core,
           platformLabel: game.platformLabel,
+          isUgc: game.isUgc,
+          sandboxed: game.sandboxed,
+          htmlContent: game.htmlContent,
         },
         -1
       );
@@ -1621,28 +1955,93 @@ export default function App() {
     }, 360);
   }, [commitActivePlaySession, revokeLocalRomUrl, setMode]);
 
-  const handleToggleFavorite = useCallback(
-    (gameId: string, gameName: string) => {
-      setFavoriteIds((prev) => {
-        const { next, added } = toggleFavoriteId(prev, gameId);
-        saveFavorites(localStorage, activeScopeRef.current, next);
-        showPsBanner({
-          kind: 'favorite',
-          title: added ? 'Adicionado aos favoritos' : 'Removido dos favoritos',
-          body: added
-            ? `${gameName} agora aparece primeiro no menu`
-            : `${gameName} voltou para a posição normal`,
-        });
-        return next;
+  const handleCreateFolder = useCallback(
+    (params: { name: string; desc: string; c1: string; c2: string; initialGameIds: string[] }) => {
+      setUserFolders((prev) => {
+        const res = createUserFolder(prev, params);
+        if (!res.folder) return prev;
+        saveUserFolders(localStorage, activeScopeRef.current, res.folders);
+        showToast(`Pasta "${res.folder.name}" criada no menu`);
+        return res.folders;
       });
     },
-    [showPsBanner]
+    [showToast]
+  );
+
+  const handleAssignGameToFolder = useCallback(
+    (gameId: string, folderId: string | null) => {
+      setUserFolders((prev) => {
+        const next = assignGameToUserFolder(prev, gameId, folderId);
+        saveUserFolders(localStorage, activeScopeRef.current, next);
+        return next;
+      });
+      showToast(folderId ? 'Jogo movido para a pasta' : 'Jogo movido para o menu principal');
+    },
+    [showToast]
+  );
+
+  const handleToggleGameInFolder = useCallback((folderId: string, gameId: string) => {
+    setUserFolders((prev) => {
+      const res = toggleGameInUserFolder(prev, folderId, gameId);
+      saveUserFolders(localStorage, activeScopeRef.current, res.folders);
+      return res.folders;
+    });
+  }, []);
+
+  const handleRenameFolder = useCallback(
+    (folderId: string, name: string, desc?: string) => {
+      setUserFolders((prev) => {
+        const next = renameUserFolder(prev, folderId, { name, desc });
+        saveUserFolders(localStorage, activeScopeRef.current, next);
+        return next;
+      });
+      showToast('Pasta renomeada');
+    },
+    [showToast]
+  );
+
+  const handleDeleteFolder = useCallback(
+    (folderId: string) => {
+      setUserFolders((prev) => {
+        const next = deleteUserFolder(prev, folderId);
+        saveUserFolders(localStorage, activeScopeRef.current, next);
+        return next;
+      });
+      showToast('Pasta removida (jogos mantidos no menu)');
+      closeFolder();
+    },
+    [closeFolder, showToast]
+  );
+
+  const handleInstallUgc = useCallback(
+    (ugc: UgcGameRecord) => {
+      const res = installUgcRecord(localStorage, activeScopeRef.current, ugc);
+      setInstalledUgc(res.records);
+      showToast(
+        res.saved
+          ? `"${ugc.title}" instalado no seu menu!`
+          : `"${ugc.title}" adicionado (armazenamento cheio para salvar).`
+      );
+    },
+    [showToast]
+  );
+
+  const handleUninstallUgc = useCallback(
+    (gameId: string) => {
+      const next = uninstallUgcRecord(localStorage, activeScopeRef.current, gameId);
+      setInstalledUgc(next);
+      showToast('Jogo removido do seu menu');
+    },
+    [showToast]
   );
 
   const activateTile = useCallback(
     (it: TileItem, idx: number) => {
       unlockAudio();
-      if (it.id === 'lib') {
+      if (it.id === 'store') {
+        playOkSound();
+        openStore(getRectFromElement(artRefs.current[idx]));
+      } else if (it.id === 'lib') {
         playOkSound();
         openLibrary(getRectFromElement(artRefs.current[idx]));
       } else if (it.id === 'news') {
@@ -1668,6 +2067,7 @@ export default function App() {
             name: it.name,
             baseName: it.name,
             kind: 'folder',
+            isUserFolder: it.isUserFolder,
             c1: it.c1 || '#1f5bc4',
             c2: it.c2 || '#123a8c',
             cover: it.cover || '',
@@ -1686,7 +2086,7 @@ export default function App() {
         launchGame(it, idx);
       }
     },
-    [launchGame, openFolder, openLibrary, openNews, openPanel, openProfile, openWeb]
+    [launchGame, openFolder, openLibrary, openNews, openPanel, openProfile, openStore, openWeb]
   );
 
   const closeMenu = useCallback(
@@ -1704,7 +2104,32 @@ export default function App() {
     setMenuIdx(0);
     setMenuItems([
       {
+        label: 'Criar pasta no menu',
+        iconName: 'folderNew',
+        run: () => {
+          closeMenu(false);
+          setFolderModalState({ kind: 'create' });
+        },
+      },
+      {
+        label: 'Play Store',
+        iconName: 'store',
+        run: () => {
+          closeMenu(false);
+          openStore(null);
+        },
+      },
+      {
+        label: 'Biblioteca',
+        iconName: 'lib',
+        run: () => {
+          closeMenu(false);
+          openLibrary(null);
+        },
+      },
+      {
         label: 'Sons do menu',
+        iconName: 'sound',
         on: settings.sound,
         run: (it) => {
           updateSettings((prev) => {
@@ -1716,6 +2141,7 @@ export default function App() {
       },
       {
         label: 'Música de fundo',
+        iconName: 'music',
         on: settings.music,
         run: (it) => {
           updateSettings((prev) => {
@@ -1727,6 +2153,7 @@ export default function App() {
       },
       {
         label: 'Transições animadas',
+        iconName: 'anim',
         on: settings.anim,
         run: (it) => {
           updateSettings((prev) => {
@@ -1738,6 +2165,7 @@ export default function App() {
       },
       {
         label: 'Mostrar relógio',
+        iconName: 'clock',
         on: settings.clock,
         run: (it) => {
           updateSettings((prev) => {
@@ -1748,14 +2176,8 @@ export default function App() {
         },
       },
       {
-        label: 'Biblioteca',
-        run: () => {
-          closeMenu(false);
-          openLibrary(null);
-        },
-      },
-      {
         label: 'Perfil e Amigos',
+        iconName: 'profile',
         run: () => {
           closeMenu(false);
           openProfile(null);
@@ -1763,6 +2185,7 @@ export default function App() {
       },
       {
         label: 'Personalizar',
+        iconName: 'personalize',
         run: () => {
           closeMenu(false);
           openPanel('per', null);
@@ -1770,6 +2193,7 @@ export default function App() {
       },
       {
         label: 'Configurações',
+        iconName: 'settings',
         run: () => {
           closeMenu(false);
           openPanel('set', null);
@@ -1777,6 +2201,7 @@ export default function App() {
       },
       {
         label: 'Voltar ao primeiro jogo',
+        iconName: 'homeFirst',
         run: () => {
           closeMenu(false);
           selectTile(0, false);
@@ -1786,19 +2211,19 @@ export default function App() {
     ]);
     setMenuOpen(true);
     playMenuOpenSound();
-  }, [closeMenu, openLibrary, openPanel, openProfile, selectTile, setMode, settings.anim, settings.clock, settings.music, settings.sound, updateSettings]);
+  }, [closeMenu, openLibrary, openPanel, openProfile, openStore, selectTile, setMode, settings.anim, settings.clock, settings.music, settings.sound, updateSettings]);
 
   const openTileOptions = useCallback(() => {
     const it = items[sel];
     if (!it) return;
     const isRealGame = Boolean(it.game && !it.emptySlot && it.kind !== 'folder');
-    const isFav = favoriteIds.includes(it.id);
     setMode('menu');
     setMenuTitle(it.name);
     setMenuIdx(0);
     setMenuItems([
       {
         label: it.sys || it.kind === 'folder' ? 'Abrir' : 'Iniciar',
+        iconName: 'play',
         run: () => {
           closeMenu(false);
           activateTile(it, sel);
@@ -1807,29 +2232,44 @@ export default function App() {
       ...(isRealGame
         ? [
             {
-              label: isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+              label: 'Mover para pasta...',
+              iconName: 'folderMove',
               run: () => {
                 closeMenu(false);
-                handleToggleFavorite(it.id, it.name);
+                setFolderModalState({ kind: 'move', gameId: it.id, gameName: it.name });
               },
             },
           ]
         : []),
       {
+        label: 'Criar pasta no menu',
+        iconName: 'folderNew',
+        run: () => {
+          closeMenu(false);
+          setFolderModalState({ kind: 'create', initialGameId: isRealGame ? it.id : undefined });
+        },
+      },
+      {
         label: 'Informações',
+        iconName: 'about',
         sub: it.desc,
         run: () => showToast(it.desc || it.name),
       },
     ]);
     setMenuOpen(true);
     playMenuOpenSound();
-  }, [activateTile, closeMenu, favoriteIds, handleToggleFavorite, items, sel, setMode, showToast]);
+  }, [activateTile, closeMenu, items, sel, setMode, showToast]);
 
   const adjustPanelItem = useCallback(
     (index: number, dir: -1 | 1) => {
       const it = currentPanelItems[index];
       if (!it) return;
       if (it.type === 'bool') {
+        if (it.boolVal && it.run) {
+          it.run();
+          playTickSound();
+          return;
+        }
         updateSettings((prev) => ({
           ...prev,
           [it.k]: !prev[it.k as keyof SettingsState],
@@ -1858,6 +2298,10 @@ export default function App() {
           if (it.k === 'bgMode' && nextVal === 3 && !photo) {
             showToast('Agora escolha uma imagem em "Foto de fundo"');
           }
+          if (it.k === 'font' && customFont) {
+            setCustomFont(null);
+            saveCustomFont(localStorage, activeScopeRef.current, null);
+          }
           return { ...prev, [it.k]: nextVal };
         });
       } else {
@@ -1865,7 +2309,7 @@ export default function App() {
       }
       playMoveSound();
     },
-    [currentPanelItems, photo, showToast, updateSettings]
+    [currentPanelItems, customFont, photo, showToast, updateSettings]
   );
 
   const setPanelRange = useCallback(
@@ -1903,13 +2347,22 @@ export default function App() {
         });
         playTickSound(nextVolOverride);
       } else if (it.type === 'text' || it.type === 'url') {
+        if (it.readOnly) {
+          const cd = getNameChangeCooldownState(lastNameChangeAtMs);
+          showToast(
+            it.k === 'name' && !cd.allowed
+              ? `Você pode trocar o nome novamente em ${formatNameCooldownPt(cd.remainingMs)}.`
+              : 'Esta opção não pode ser alterada agora.'
+          );
+          return;
+        }
         setEditing(true);
       } else if (it.run) {
         playOkSound();
         it.run();
       }
     },
-    [adjustPanelItem, currentPanelItems, updateSettings]
+    [adjustPanelItem, currentPanelItems, lastNameChangeAtMs, showToast, updateSettings]
   );
 
   const commitPanelText = useCallback(
@@ -1917,31 +2370,58 @@ export default function App() {
       if (it.k === 'name') {
         const clean = value.trim().slice(0, 32);
         if (!clean) return;
-        updateSettings((prev) => ({ ...prev, name: clean }));
+        if (authUser && clean !== savedAccountName) {
+          const cd = getNameChangeCooldownState(lastNameChangeAtMs);
+          if (!cd.allowed) {
+            showToast(`Troca de nome bloqueada: ${formatNameCooldownPt(cd.remainingMs)}.`, 4000);
+            return;
+          }
+        }
         if (authUser) {
           void saveUserProfile({ user: authUser, accountName: clean })
             .then((saved) => {
               setSavedAccountName(saved.accountName);
-              if (authUser) rememberAccountSlot(authUser, saved.accountName);
-              showToast('Nome da conta atualizado');
+              setLastNameChangeAtMs(saved.lastNameChangeAtMs ?? Date.now());
+              updateSettings((prev) => ({ ...prev, name: saved.accountName }));
+              rememberAccountSlot(authUser, saved.accountName);
+              showToast('Nome atualizado! Próxima troca liberada em 7 dias.');
             })
-            .catch(() => {
-              showToast('Erro ao salvar o nome na nuvem');
+            .catch((err) => {
+              showToast(err instanceof Error ? err.message : 'Erro ao salvar o nome na nuvem', 4000);
             });
-        }
-      } else if (it.k === 'photoUrl') {
-        if (!/^(https?:|data:image)/i.test(value)) {
-          showToast('Use um link que comece com https://');
           return;
         }
-        setPhoto(value);
+        updateSettings((prev) => ({ ...prev, name: clean }));
+      } else if (it.k === 'photoUrl') {
+        const safeUrl = sanitizeCssImageUrl(value, true);
+        if (!safeUrl) {
+          showToast('Use um link HTTPS válido de imagem (sem caracteres inválidos).', 3800);
+          return;
+        }
+        setPhoto(safeUrl);
         setPhotoTint(null);
         updateSettings((prev) => ({ ...prev, bgMode: 3 }));
-        saveScopedAsset(localStorage, 'ps_photo', activeScopeRef.current, value);
+        saveScopedAsset(localStorage, 'ps_photo', activeScopeRef.current, safeUrl);
         showToast('Foto de fundo aplicada');
+      } else if (it.k === 'importFontUrl') {
+        const parsed = parseFontUrlOrName(value);
+        if (!parsed.ok) {
+          showToast(parsed.error, 4000);
+          return;
+        }
+        const record: CustomFontRecord = {
+          name: parsed.name,
+          source: 'url',
+          stylesheetUrl: parsed.stylesheetUrl,
+          familyCss: buildFontFamilyCss(parsed.name),
+          updatedAt: Date.now(),
+        };
+        setCustomFont(record);
+        saveCustomFont(localStorage, activeScopeRef.current, record);
+        showToast(`Fonte "${parsed.name}" aplicada!`);
       }
     },
-    [authUser, rememberAccountSlot, showToast, updateSettings]
+    [authUser, lastNameChangeAtMs, rememberAccountSlot, savedAccountName, showToast, updateSettings]
   );
 
   const startApp = useCallback(() => {
@@ -1965,6 +2445,7 @@ export default function App() {
       const user = await signInWithEmailGoogle();
       setConnectedUids(getConnectedSessionUids());
       const profile = await loadUserProfile(user.uid);
+      setLastNameChangeAtMs(profile?.lastNameChangeAtMs ?? null);
       if (profile?.accountName) {
         setSavedAccountName(profile.accountName);
         applyAccountScope(user.uid, profile.accountName);
@@ -2006,6 +2487,7 @@ export default function App() {
         if (restored) {
           setConnectedUids(getConnectedSessionUids());
           const profile = await loadUserProfile(restored.uid);
+          setLastNameChangeAtMs(profile?.lastNameChangeAtMs ?? null);
           if (profile?.accountName) {
             setSavedAccountName(profile.accountName);
             applyAccountScope(restored.uid, profile.accountName);
@@ -2027,6 +2509,7 @@ export default function App() {
         const user = await signInWithEmailGoogle();
         setConnectedUids(getConnectedSessionUids());
         const profile = await loadUserProfile(user.uid);
+        setLastNameChangeAtMs(profile?.lastNameChangeAtMs ?? null);
         if (profile?.accountName) {
           setSavedAccountName(profile.accountName);
           applyAccountScope(user.uid, profile.accountName);
@@ -2211,6 +2694,8 @@ export default function App() {
         if (a === 'circle' || a === 'ps') closeLibrary();
       } else if (mode === 'folder') {
         if (a === 'circle' || a === 'ps') closeFolder();
+      } else if (mode === 'store') {
+        if (a === 'circle' || a === 'ps') closeStore();
       } else if (mode === 'web') {
         if (a === 'ps') closeAppOrWeb();
       } else if (mode === 'launch') {
@@ -2231,6 +2716,7 @@ export default function App() {
       closeMenu,
       closeNews,
       closeProfile,
+      closeStore,
       currentPanelItems.length,
       editing,
       exitPlay,
@@ -2256,7 +2742,14 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
       if (e.key === 'k' || e.key === 'K') {
         document.body.classList.toggle('showpad');
         return;
@@ -2374,6 +2867,7 @@ export default function App() {
             newsOpen ||
             libraryOpen ||
             folderOpen ||
+            storeOpen ||
             Boolean(activePanel) ||
             (!introVisible && Boolean(items[sel]?.game && settings.gamebg))
           }
@@ -2391,11 +2885,18 @@ export default function App() {
             statusColor={getPresenceMeta(customPresence.mode).color}
             statusLabel={getPresenceMeta(customPresence.mode).label}
             statusNote={customPresence.note}
+            unreadCount={activeUnreadCount}
             onUserClick={() => {
               unlockAudio();
               playOkSound();
               openProfile(null);
             }}
+            onOpenStore={() => openStore(null)}
+            onOpenNews={() => openNews(null)}
+            onOpenLibrary={() => openLibrary(null)}
+            onOpenWeb={() => openWeb(items.findIndex((x) => x.id === 'web'))}
+            onOpenPersonalize={() => openPanel('per', null)}
+            onOpenSettings={() => openPanel('set', null)}
           />
           <TileRow
             items={items}
@@ -2435,10 +2936,22 @@ export default function App() {
           id="set"
           title="Configurações"
           open={activePanel === 'set'}
-          items={settingsPanelItems}
+          items={settingsTab === 'security' ? securityPanelItems : settingsPanelItems}
           selectedIndex={panelIdx}
           settings={settings}
           editing={editing}
+          sidebarTabs={[
+            { id: 'general', label: 'Geral', desc: 'Áudio, conta e tela', icon: 'general' },
+            { id: 'security', label: 'Segurança', desc: 'Privacidade e proteção', icon: 'security' },
+          ]}
+          activeSidebarTab={settingsTab}
+          onSelectSidebarTab={(tabId) => {
+            const next = tabId === 'security' ? 'security' : 'general';
+            if (next === settingsTab) return;
+            setSettingsTab(next);
+            setPanelIdx(0);
+            setEditing(false);
+          }}
           onSetEditing={setEditing}
           onHover={setPanelIdx}
           onAdjust={adjustPanelItem}
@@ -2536,6 +3049,42 @@ export default function App() {
           }}
         />
 
+        <input
+          ref={ffontRef}
+          type="file"
+          id="ffont"
+          accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            if (file.size > MAX_CUSTOM_FONT_BYTES) {
+              showToast('Arquivo muito grande (máximo 1,5 MB). Prefira .woff2 ou importe pelo nome.', 4500);
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+              const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+              const res = buildCustomFontFromFile(file.name, file.size, dataUrl);
+              if (!res.ok) {
+                showToast(res.error, 4000);
+                return;
+              }
+              setCustomFont(res.record);
+              const saved = saveCustomFont(localStorage, activeScopeRef.current, res.record);
+              showToast(
+                saved
+                  ? `Fonte "${res.record.name}" importada!`
+                  : `Fonte "${res.record.name}" aplicada (espaço cheio para salvar).`,
+                3500
+              );
+            };
+            reader.onerror = () => showToast('Não foi possível ler o arquivo de fonte');
+            reader.readAsDataURL(file);
+          }}
+        />
+
         <AboutScreen
           open={aboutOpen}
           onClose={closeAbout}
@@ -2544,11 +3093,14 @@ export default function App() {
 
         <LibraryScreen
           open={libraryOpen}
-          games={games}
-          favoriteIds={favoriteIds}
+          games={menuGames}
           playStats={playStats}
           onLaunchGame={launchGameEntry}
           onOpenLocalRom={handleOpenLocalRom}
+          onCreateFolder={() => setFolderModalState({ kind: 'create' })}
+          onMoveToFolder={(g) =>
+            setFolderModalState({ kind: 'move', gameId: g.id, gameName: g.name })
+          }
           onClose={closeLibrary}
           libraryRef={libraryRef}
         />
@@ -2556,9 +3108,39 @@ export default function App() {
         <FolderScreen
           open={folderOpen}
           folder={activeFolder}
+          selectableGames={mergedFolders.selectableGames}
           onLaunchGame={launchGameEntry}
+          onToggleGameInFolder={handleToggleGameInFolder}
+          onRenameFolder={handleRenameFolder}
+          onDeleteFolder={handleDeleteFolder}
           onClose={closeFolder}
           folderRef={folderRef}
+        />
+
+        <StoreScreen
+          open={storeOpen}
+          authUser={authUser}
+          playerName={settings.name}
+          builtinGames={games}
+          localPlayStats={playStats}
+          installedUgcIds={installedUgc.map((u) => u.id)}
+          onLaunchGame={launchGameEntry}
+          onInstallUgc={handleInstallUgc}
+          onUninstallUgc={handleUninstallUgc}
+          onConnectEmail={handleIntroAddAccount}
+          onShowToast={showToast}
+          onClose={closeStore}
+          storeRef={storeRef}
+        />
+
+        <FolderModal
+          state={folderModalState}
+          folders={userFolders}
+          selectableGames={mergedFolders.selectableGames}
+          gameToFolderMap={mergedFolders.gameToFolderMap}
+          onCreateFolder={handleCreateFolder}
+          onAssignGameToFolder={handleAssignGameToFolder}
+          onClose={() => setFolderModalState(null)}
         />
 
         <NewsScreen
@@ -2582,7 +3164,6 @@ export default function App() {
           profileAccent={profileAccent}
           playStats={playStats}
           games={games}
-          favoriteIds={favoriteIds}
           currentStatus={livePresenceStatus}
           currentGame={livePresenceGame}
           guestBio={guestBio}

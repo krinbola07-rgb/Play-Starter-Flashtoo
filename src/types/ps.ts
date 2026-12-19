@@ -1,0 +1,102 @@
+export interface GameEntry {
+  id: string;
+  name: string;
+  baseName: string;
+  kind: 'swf' | 'html';
+  c1: string;
+  c2: string;
+  cover: string;
+  bg: string;
+  url: string;
+  swf: string;
+  desc: string;
+}
+
+export interface TileItem {
+  id: string;
+  name: string;
+  desc: string;
+  game?: boolean;
+  sys?: boolean;
+  icon?: 'web' | 'per' | 'cfg' | 'prof' | 'news';
+  badge?: string;
+  c1?: string;
+  c2?: string;
+  cover?: string;
+  bg?: string;
+  url?: string;
+  swf?: string;
+  emptySlot?: boolean;
+}
+
+export interface SettingsState {
+  sound: boolean;
+  vol: number;
+  theme: number;
+  anim: boolean;
+  clock: boolean;
+  name: string;
+  bgMode: number;
+  c1: number;
+  c2: number;
+  blur: number;
+  dim: number;
+  accent: number;
+  tsize: number;
+  font: number;
+  gamebg: boolean;
+}
+
+export type AppMode =
+  | 'off'
+  | 'home'
+  | 'menu'
+  | 'app'
+  | 'about'
+  | 'profile'
+  | 'news'
+  | 'web'
+  | 'launch'
+  | 'play'
+  | 'busy';
+
+export type ControllerAction =
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'cross'
+  | 'circle'
+  | 'square'
+  | 'triangle'
+  | 'ps';
+
+export interface PanelItem {
+  k: string;
+  label: string;
+  desc: string;
+  type: 'bool' | 'range' | 'choice' | 'text' | 'url' | 'action';
+  variant?: 'danger';
+  icon?: 'door-open';
+  min?: number;
+  max?: number;
+  step?: number;
+  fmt?: (v: number) => string;
+  opts?: string[];
+  val?: () => string;
+  run?: () => void;
+}
+
+export interface MenuOption {
+  label: string;
+  sub?: string;
+  on?: boolean;
+  run: (item: MenuOption) => void;
+}
+
+export interface RectBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}

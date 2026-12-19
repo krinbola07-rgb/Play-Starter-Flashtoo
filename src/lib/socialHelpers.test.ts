@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildChatId,
+  formatBadgeCount,
+  formatProfileViewHeadline,
+  formatRelativeTimePt,
+  groupNotifications,
+  type NotificationItem,
+} from './socialHelpers';
+
+test('formats unread notification badge counts as empty, 1..9, or 9+', () => {
+  assert.equal(formatBadgeCount(0), '');
+  assert.equal(formatBadgeCount(-2), '');
+  assert.equal(formatBadgeCount(1), '1');
+  assert.equal(formatBadgeCount(9), '9');
+  assert.equal(formatBadgeCount(10), '9+');
+  assert.equal(formatBadgeCount(42), '9+');
+});
+
+test('builds deterministic chat IDs regardless of argument order', () => {
+  assert.equal(buildChatId('alice', 'bob'), 'alice_bob');
+  assert.equal(buildChatId('bob', 'alice'), 'alice_bob');
+});
+
+test('groups profile_view notifications and formats readable Portuguese headlines', () => {
+  assert.equal(formatProfileViewHeadline(['Krin']), 'Krin analisou seu perfil');
+  assert.equal(formatProfileViewHeadline(['Krin', 'Ana']), 'Krin e mais 1 analisaram seu perfil');
+  assert.equal(
+    formatProfileViewHeadline(['Krin', 'Ana', 'Beto', 'Caio']),
+    'Krin e mais 3 analisaram seu perfil'
+  );
+  assert.equal(
+    formatProfileViewHeadline(['Krin', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']),
+    'Krin e mais 9+ analisaram seu perfil'
+  );
+
+  const items: NotificationItem[] = [
+    {
+      id: 'pv_me_krin',
+      recipientUid: 'me',
+      actorUid: 'krin',
+      actorName: 'Krin',
+      type: 'profile_view',
+      messagePreview: '',
+      chatId: '',
+      read: false,
+      createdAtMs: 200,
+      updatedAtMs: 500,
+    },
+    {
+      id: 'pv_me_ana',
+      recipientUid: 'me',
+      actorUid: 'ana',
+      actorName: 'Ana',
+      type: 'profile_view',
+      messagePreview: '',
+      chatId: '',
+      read: true,
+      createdAtMs: 100,
+      updatedAtMs: 300,
+    },
+    {
+      id: 'msg_1',
+      recipientUid: 'me',
+      actorUid: 'krin',
+      actorName: 'Krin',
+      type: 'message',
+      messagePreview: 'Bora jogar!',
+      chatId: 'krin_me',
+      read: false,
+      createdAtMs: 600,
+      updatedAtMs: 600,
+    },
+  ];
+
+  const grouped = groupNotifications(items);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].type, 'message');
+  assert.equal(grouped[0].title, 'Seu amigo Krin te mandou uma mensagem');
+  assert.equal(grouped[1].type, 'profile_view');
+  assert.equal(grouped[1].title, 'Krin e mais 1 analisaram seu perfil');
+  assert.equal(grouped[1].read, false);
+  assert.equal(grouped[1].ids.length, 2);
+});
+
+test('formats relative Portuguese timestamps cleanly', () => {
+  const now = 1_000_000;
+  assert.equal(formatRelativeTimePt(now - 20_000, now), 'Agora');
+  assert.equal(formatRelativeTimePt(now - 5 * 60_000, now), '5 min');
+  assert.equal(formatRelativeTimePt(now - 3 * 3600_000, now), '3 h');
+  assert.equal(formatRelativeTimePt(now - 2 * 86400_000, now), '2 d');
+});

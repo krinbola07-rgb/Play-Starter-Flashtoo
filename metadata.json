@@ -1,0 +1,6 @@
+{
+  "name": "PS — Player Star ter",
+  "description": "Launcher de jogos flash e web no estilo PS com detecção automática nas pastas jogos, covers e backgrounds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

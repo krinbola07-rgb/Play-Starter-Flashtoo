@@ -1,0 +1,188 @@
+import type { GameEntry } from '../types/ps';
+
+export interface GameFolderEntry {
+  name: string;
+  isDirectory: boolean;
+  hasIndexHtml?: boolean;
+}
+
+export interface GameMetadataOverride {
+  name?: string;
+  desc?: string;
+  c1?: string;
+  c2?: string;
+}
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
+const GAME_EXTENSIONS = new Set(['.swf', '.html', '.htm']);
+
+const FALLBACK_PALETTES: Array<[string, string]> = [
+  ['#ff8a1f', '#4a0e8f'],
+  ['#25d6a3', '#0a3a6b'],
+  ['#ff4d6d', '#2b0a3d'],
+  ['#ffd23f', '#7a1d00'],
+  ['#4cc9f0', '#240046'],
+  ['#b8f35a', '#0b3d2e'],
+  ['#ff6b35', '#1d3557'],
+  ['#a78bfa', '#1e1b4b'],
+];
+
+function splitExt(filename: string): { base: string; ext: string } {
+  const dot = filename.lastIndexOf('.');
+  if (dot <= 0) return { base: filename, ext: '' };
+  return {
+    base: filename.slice(0, dot),
+    ext: filename.slice(dot).toLowerCase(),
+  };
+}
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function encodeSegments(segments: string[]): string {
+  return segments.map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function buildImageIndex(files: string[]): Map<string, { exact: string; ci: string }> {
+  const exactMap = new Map<string, string>();
+  const ciMap = new Map<string, string>();
+
+  for (const file of files) {
+    if (!file || file.startsWith('.')) continue;
+    const { base, ext } = splitExt(file);
+    if (!IMAGE_EXTENSIONS.has(ext)) continue;
+    if (!exactMap.has(base)) exactMap.set(base, file);
+    const lower = base.toLowerCase();
+    if (!ciMap.has(lower)) ciMap.set(lower, file);
+  }
+
+  const combined = new Map<string, { exact: string; ci: string }>();
+  for (const [k, v] of ciMap.entries()) {
+    combined.set(k, { exact: exactMap.get(k) || '', ci: v });
+  }
+  for (const [k, v] of exactMap.entries()) {
+    const entry = combined.get(k.toLowerCase());
+    if (entry) {
+      entry.exact = v;
+    }
+  }
+  return combined;
+}
+
+function findMatchingImage(
+  baseName: string,
+  folderName: 'covers' | 'backgrounds',
+  files: string[],
+  index: Map<string, { exact: string; ci: string }>
+): string {
+  const exact = files.find((f) => {
+    if (!f || f.startsWith('.')) return false;
+    const { base, ext } = splitExt(f);
+    return IMAGE_EXTENSIONS.has(ext) && base === baseName;
+  });
+  if (exact) return encodeSegments([folderName, exact]);
+
+  const ci = index.get(baseName.toLowerCase())?.ci;
+  if (ci) return encodeSegments([folderName, ci]);
+
+  return '';
+}
+
+export function formatGameTitle(baseName: string): string {
+  if (!baseName) return 'Jogo';
+  const cleaned = baseName.includes(' ') ? baseName : baseName.replace(/_/g, ' ');
+  return cleaned.trim() || baseName;
+}
+
+export function matchGameAssets(
+  gameEntries: Array<string | GameFolderEntry>,
+  coverFiles: string[],
+  backgroundFiles: string[],
+  metadataOverrides: Record<string, GameMetadataOverride> = {}
+): GameEntry[] {
+  const coverIndex = buildImageIndex(coverFiles);
+  const bgIndex = buildImageIndex(backgroundFiles);
+
+  const normalizedEntries: GameFolderEntry[] = gameEntries.map((entry) => {
+    if (typeof entry === 'string') {
+      if (entry.endsWith('/')) {
+        return { name: entry.slice(0, -1), isDirectory: true, hasIndexHtml: true };
+      }
+      return { name: entry, isDirectory: false };
+    }
+    return entry;
+  });
+
+  const games: GameEntry[] = [];
+  const seenBaseNames = new Set<string>();
+
+  for (const entry of normalizedEntries) {
+    if (!entry.name || entry.name.startsWith('.')) continue;
+
+    let baseName = '';
+    let kind: 'swf' | 'html' = 'html';
+    let url = '';
+    let swf = '';
+
+    if (entry.isDirectory) {
+      if (entry.hasIndexHtml === false) continue;
+      baseName = entry.name;
+      kind = 'html';
+      url = encodeSegments(['jogos', entry.name, 'index.html']);
+    } else {
+      const { base, ext } = splitExt(entry.name);
+      if (!GAME_EXTENSIONS.has(ext) || !base) continue;
+      baseName = base;
+      if (ext === '.swf') {
+        kind = 'swf';
+        swf = encodeSegments(['jogos', entry.name]);
+      } else {
+        kind = 'html';
+        url = encodeSegments(['jogos', entry.name]);
+      }
+    }
+
+    const dedupeKey = `${baseName.toLowerCase()}::${kind}`;
+    if (seenBaseNames.has(dedupeKey)) continue;
+    seenBaseNames.add(dedupeKey);
+
+    const cover = findMatchingImage(baseName, 'covers', coverFiles, coverIndex);
+    const bg = findMatchingImage(baseName, 'backgrounds', backgroundFiles, bgIndex);
+
+    const override =
+      metadataOverrides[baseName] ||
+      metadataOverrides[baseName.toLowerCase()] ||
+      metadataOverrides[entry.name] ||
+      {};
+
+    const palette = FALLBACK_PALETTES[hashString(baseName) % FALLBACK_PALETTES.length];
+    const displayName = override.name || formatGameTitle(baseName);
+    const defaultDesc =
+      kind === 'swf'
+        ? 'Jogo Flash (.swf) pronto para jogar com Ruffle.'
+        : 'Jogo Web (.html) pronto para iniciar.';
+
+    games.push({
+      id: `game_${hashString(entry.name).toString(36)}`,
+      name: displayName,
+      baseName,
+      kind,
+      c1: override.c1 || palette[0],
+      c2: override.c2 || palette[1],
+      cover,
+      bg,
+      url,
+      swf,
+      desc: override.desc || defaultDesc,
+    });
+  }
+
+  games.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
+  return games;
+}

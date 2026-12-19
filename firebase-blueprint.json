@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile linking a verified email login to a custom PS account name.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified email address from Firebase Authentication."
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Custom display account name chosen by the user for the PS interface."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "email", "accountName", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public PlayStation social profile without email PII, storing display name, moderated bio, live playing status, and follower/following counts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display account name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional profile avatar URL."
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Moderated player biography."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "playing", "offline"],
+          "maxLength": 16,
+          "description": "Current player presence status."
+        },
+        "currentGame": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Title of the game currently being played, or empty string."
+        },
+        "followersCount": {
+          "type": "integer",
+          "description": "Total number of followers."
+        },
+        "followingCount": {
+          "type": "integer",
+          "description": "Total number of profiles followed."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the profile can be viewed by verified players."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "accountName",
+        "bio",
+        "status",
+        "currentGame",
+        "followersCount",
+        "followingCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NameLookup": {
+      "title": "NameLookup",
+      "description": "SHA-256 normalized player name hash index mapping an exact name lookup to a user's UID without exposing emails or allowing collection listing.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Owner display account name."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "accountName", "updatedAt"]
+    },
+    "EmailLookup": {
+      "title": "EmailLookup",
+      "description": "Legacy SHA-256 email hash index kept strictly non-listable for backwards compatibility.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "maskedEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Masked email representation."
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Owner account name."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "maskedEmail", "accountName", "updatedAt"]
+    },
+    "FollowEdge": {
+      "title": "FollowEdge",
+      "description": "Directed follow relationship between two verified users. Mutual follows also count as friendships.",
+      "type": "object",
+      "properties": {
+        "followerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who is following."
+        },
+        "targetUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the followed user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["followerUid", "targetUid", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request sent by player name between two verified users. Accepted requests establish mutual friendship.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the sender."
+        },
+        "toUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the recipient."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "maxLength": 16,
+          "description": "Current status of the friend request."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["fromUid", "toUid", "status", "createdAt", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Private 1-to-1 conversation room between two friends.",
+      "type": "object",
+      "properties": {
+        "uid1": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Lexicographically smaller participant UID."
+        },
+        "uid2": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Lexicographically larger participant UID."
+        },
+        "lastMessage": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Latest message preview."
+        },
+        "lastSenderUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the latest message sender."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid1", "uid2", "lastMessage", "lastSenderUid", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a friend chat conversation.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sender Firebase Auth UID."
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Recipient Firebase Auth UID."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Plain-text message body."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["senderUid", "recipientUid", "text", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Per-recipient activity item shown in Novidades and unread avatar badges.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID receiving this notification."
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID performing the action."
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display name of the actor."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["message", "friend_accepted", "friend_removed", "friend_request", "profile_view"],
+          "maxLength": 32,
+          "description": "Notification event kind."
+        },
+        "messagePreview": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Optional message snippet."
+        },
+        "chatId": {
+          "type": "string",
+          "maxLength": 260,
+          "description": "Optional chat identifier."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the recipient has read this notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": [
+        "recipientUid",
+        "actorUid",
+        "actorName",
+        "type",
+        "messagePreview",
+        "chatId",
+        "read",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileView": {
+      "title": "ProfileView",
+      "description": "Publicly visible record of verified users who viewed a player's profile, keyed as {targetUid}_{viewerUid}.",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Profile owner UID."
+        },
+        "viewerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Viewer UID."
+        },
+        "viewerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Viewer display name."
+        },
+        "viewerPhotoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional viewer avatar URL."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Allows verified players to view who analyzed a public profile."
+        },
+        "viewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest view."
+        }
+      },
+      "required": ["targetUid", "viewerUid", "viewerName", "isPublic", "viewedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile storing linked raw email and custom PS account name."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public PS profile without email PII, used for friend profiles, moderated bio, live game status, and follower/following counts."
+    },
+    "/nameLookup/{nameHash}": {
+      "schema": { "$ref": "#/entities/NameLookup" },
+      "description": "Non-listable SHA-256 normalized player name lookup table allowing players to add friends by exact display name."
+    },
+    "/emailLookup/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailLookup" },
+      "description": "Legacy non-listable email lookup table."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Follow relationships keyed as {followerUid}_{targetUid}."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests keyed as {fromUid}_{toUid}; only participants can read, create, accept, decline, or cancel."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "1-to-1 friend chats keyed as {uid1}_{uid2} sorted lexicographically."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages belonging to a friend conversation."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User activity notifications shown in Novidades and unread avatar badges."
+    },
+    "/profileViews/{viewId}": {
+      "schema": { "$ref": "#/entities/ProfileView" },
+      "description": "Publicly visible profile view records keyed as {targetUid}_{viewerUid}."
+    }
+  }
+}

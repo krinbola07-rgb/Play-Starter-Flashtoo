@@ -139,6 +139,11 @@ function psFoldersPlugin(): Plugin {
       const distDir = path.resolve(rootDir, 'dist');
       if (!fs.existsSync(distDir)) return;
 
+      const indexPath = path.resolve(distDir, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        fs.copyFileSync(indexPath, path.resolve(distDir, '404.html'));
+      }
+
       for (const folder of folders) {
         const srcFolder = path.resolve(rootDir, folder);
         const destFolder = path.resolve(distDir, folder);

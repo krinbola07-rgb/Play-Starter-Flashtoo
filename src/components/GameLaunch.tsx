@@ -16,7 +16,13 @@ interface GameLaunchProps {
 }
 
 function buildRuffleSrcdoc(swfUrl: string): string {
-  const safeSwf = JSON.stringify(swfUrl);
+  let resolvedSwf = swfUrl;
+  try {
+    resolvedSwf = new URL(swfUrl, window.location.href).href;
+  } catch {
+    // keep original path
+  }
+  const safeSwf = JSON.stringify(resolvedSwf);
   return `<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden"><script src="https://unpkg.com/@ruffle-rs/ruffle"><\/script><script>addEventListener("DOMContentLoaded",function(){var r=window.RufflePlayer.newest(),p=r.createPlayer();p.style.cssText="width:100vw;height:100vh;display:block";document.body.appendChild(p);p.load(${safeSwf})})<\/script></body></html>`;
 }
 

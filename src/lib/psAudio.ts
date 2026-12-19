@@ -10,17 +10,19 @@ type SoundKey =
   | 'exitGame'
   | 'tick';
 
+const BASE_URL = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+
 const SOUND_URLS: Record<SoundKey, string> = {
-  move: '/assets/aistudio/Hover_game_Play_Stat__2-1797635494991_cb935abe.mp3',
-  ok: '/assets/aistudio/Sharp__short_click_s__4-1797635597254_180b34cc.mp3',
-  startGame: '/assets/aistudio/Start_Game_Sound__Fa__4-1797635549039_5984f44c.mp3',
-  back: '/assets/aistudio/soft_descending_Play__3-1797642192355_0c559a78.mp3',
-  login: '/assets/aistudio/warm_futuristic_cons__3-1797642237285_8e19f0cd.mp3',
-  menuOpen: '/assets/aistudio/soft_airy_UI_panel_o__3-1797642278940_2ce631cb.mp3',
-  notify: '/assets/aistudio/clean_minimal_consol__1-1797642338732_6ce9d226.mp3',
-  error: '/assets/aistudio/subtle_muted_low_dou__1-1797642378843_da4eaa3b.mp3',
-  exitGame: '/assets/aistudio/soft_gentle_descendi__1-1797642419451_fada14d8.mp3',
-  tick: '/assets/aistudio/tiny_crisp_minimal_U__1-1797642505360_101da732.mp3',
+  move: `${BASE_URL}assets/aistudio/Hover_game_Play_Stat__2-1797635494991_cb935abe.mp3`,
+  ok: `${BASE_URL}assets/aistudio/Sharp__short_click_s__4-1797635597254_180b34cc.mp3`,
+  startGame: `${BASE_URL}assets/aistudio/Start_Game_Sound__Fa__4-1797635549039_5984f44c.mp3`,
+  back: `${BASE_URL}assets/aistudio/soft_descending_Play__3-1797642192355_0c559a78.mp3`,
+  login: `${BASE_URL}assets/aistudio/warm_futuristic_cons__3-1797642237285_8e19f0cd.mp3`,
+  menuOpen: `${BASE_URL}assets/aistudio/soft_airy_UI_panel_o__3-1797642278940_2ce631cb.mp3`,
+  notify: `${BASE_URL}assets/aistudio/clean_minimal_consol__1-1797642338732_6ce9d226.mp3`,
+  error: `${BASE_URL}assets/aistudio/subtle_muted_low_dou__1-1797642378843_da4eaa3b.mp3`,
+  exitGame: `${BASE_URL}assets/aistudio/soft_gentle_descendi__1-1797642419451_fada14d8.mp3`,
+  tick: `${BASE_URL}assets/aistudio/tiny_crisp_minimal_U__1-1797642505360_101da732.mp3`,
 };
 
 const SOUND_GAINS: Record<SoundKey, number> = {

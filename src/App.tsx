@@ -407,13 +407,27 @@ export default function App() {
   // Load games dynamically from jogos/, covers/, backgrounds/
   useEffect(() => {
     let active = true;
+    const baseUrl = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+    const resolveGameAsset = (p: string) => {
+      if (!p || /^(https?:|data:|blob:|\/)/i.test(p)) return p;
+      return `${baseUrl}${p.replace(/^\.\//, '')}`;
+    };
+    const normalizeGames = (list: GameEntry[]): GameEntry[] =>
+      list.map((g) => ({
+        ...g,
+        cover: resolveGameAsset(g.cover),
+        bg: resolveGameAsset(g.bg),
+        url: resolveGameAsset(g.url),
+        swf: resolveGameAsset(g.swf),
+      }));
+
     const loadGames = async () => {
       try {
-        const res = await fetch('./api/games', { cache: 'no-store' });
+        const res = await fetch(`${baseUrl}api/games`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (active && Array.isArray(data?.games)) {
-            setGames(data.games);
+            setGames(normalizeGames(data.games));
             setGamesLoaded(true);
             return;
           }
@@ -422,11 +436,11 @@ export default function App() {
         // fallback to static manifest (e.g. GitHub Pages)
       }
       try {
-        const res = await fetch('./games-manifest.json', { cache: 'no-store' });
+        const res = await fetch(`${baseUrl}games-manifest.json`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (active && Array.isArray(data?.games)) {
-            setGames(data.games);
+            setGames(normalizeGames(data.games));
           }
         }
       } catch {

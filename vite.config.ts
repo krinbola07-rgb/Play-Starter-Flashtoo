@@ -158,13 +158,16 @@ function psFoldersPlugin(): Plugin {
         JSON.stringify({ games }, null, 2),
         'utf-8'
       );
+      fs.writeFileSync(path.resolve(distDir, '.nojekyll'), '', 'utf-8');
     },
   };
 }
 
 export default defineConfig(() => {
+  const rawBase = process.env.VITE_BASE_PATH?.trim();
+  const base = rawBase ? (rawBase.endsWith('/') ? rawBase : `${rawBase}/`) : './';
   return {
-    base: './',
+    base,
     plugins: [
       react(),
       tailwindcss(),

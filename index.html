@@ -31,10 +31,10 @@
           shown = true;
           var isUnbuilt = Boolean(document.querySelector('script[src*="/src/main.tsx"]'));
           var title = isUnbuilt
-            ? 'GitHub Pages precisa publicar via GitHub Actions'
+            ? 'Publicação do GitHub Pages pendente'
             : 'Não foi possível carregar o PS';
           var detail = isUnbuilt
-            ? 'Esta página está servindo o código-fonte bruto em vez da build compilada (<code>dist/</code>). No GitHub, abra <code>Settings → Pages → Build and deployment → Source</code> e selecione <code>GitHub Actions</code>.'
+            ? 'Esta página ainda está exibindo os arquivos sem compilar. Confira se em <code>Settings → Pages → Source</code> está marcado <code>GitHub Actions</code> e aguarde cerca de 1 minuto após dar Push para a publicação terminar.'
             : (reason || 'Falha ao carregar os scripts da aplicação. Tente recarregar a página.');
           root.innerHTML =
             '<div id="ps-boot-fallback">' +

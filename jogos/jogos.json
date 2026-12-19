@@ -24,5 +24,29 @@
     "desc": "Pasta de jogos clássicos de corrida e festa inspirados na cultura retrô.",
     "c1": "#9b183e",
     "c2": "#3c0716"
+  },
+  "sm-64": {
+    "name": "Super Mario 64",
+    "desc": "Explore os mundos em 3D do castelo clássico direto no navegador com controle na tela.",
+    "c1": "#d92b2b",
+    "c2": "#0d2b7a"
+  },
+  "Retro Classics/Retrô Kart": {
+    "name": "Retrô Kart",
+    "desc": "Corridas em karts em pistas dinâmicas com itens divertidos.",
+    "c1": "#9b183e",
+    "c2": "#3c0716"
+  },
+  "Retro Classics/Retrô Party": {
+    "name": "Retrô Party",
+    "desc": "Minijogos clássicos de tabuleiro e festa para jogar com amigos.",
+    "c1": "#9b7e18",
+    "c2": "#3c3007"
+  },
+  "Retro Classics/sm64": {
+    "name": "Super Mario 64",
+    "desc": "Aventura 3D clássica no navegador direto da pasta Retro Classics.",
+    "c1": "#d92b2b",
+    "c2": "#0d2b7a"
   }
 }

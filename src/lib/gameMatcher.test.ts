@@ -120,3 +120,41 @@ test('matches retro ROM files with automatic core detection and jogos.json core 
   assert.equal(psp.platformLabel, 'PSP');
   assert.equal(psp.name, 'God of War PSP');
 });
+
+test('supports multi-game folders without index.html as folder entries with nested games', () => {
+  const games = matchGameAssets(
+    [
+      {
+        name: 'Retro Classics',
+        isDirectory: true,
+        hasIndexHtml: false,
+        children: ['Retrô Kart.html', 'Retrô Party.html', 'sm64.html'],
+      },
+    ],
+    ['sm-64.jpg'],
+    [],
+    {
+      'Retro Classics': {
+        name: 'Retro Classics',
+        desc: 'Pasta de jogos clássicos.',
+      },
+      'Retro Classics/Retrô Kart': {
+        desc: 'Corridas em karts em pistas dinâmicas.',
+      },
+    }
+  );
+
+  assert.equal(games.length, 1);
+  const folder = games[0];
+  assert.equal(folder.kind, 'folder');
+  assert.equal(folder.name, 'Retro Classics');
+  assert.equal(folder.platformLabel, 'Pasta · 3 jogos');
+  assert.equal(folder.cover, 'covers/sm-64.jpg');
+  assert.ok(folder.folderGames);
+  assert.equal(folder.folderGames?.length, 3);
+  const kart = folder.folderGames?.find((g) => g.baseName === 'Retrô Kart');
+  assert.ok(kart);
+  assert.equal(kart.url, 'jogos/Retro%20Classics/Retr%C3%B4%20Kart.html');
+  assert.equal(kart.desc, 'Corridas em karts em pistas dinâmicas.');
+});
+

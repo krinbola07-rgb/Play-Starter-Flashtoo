@@ -21,6 +21,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Star,
   Trash2,
   User as UserIcon,
   UserCheck,
@@ -76,7 +77,14 @@ import { formatRelativeTimePt } from '../lib/socialHelpers';
 import type { GameEntry } from '../types/ps';
 import type { ProfileNavigationIntent } from './NewsScreen';
 
-type ProfileSection = 'overview' | 'friends' | 'requests' | 'following' | 'followers' | 'add';
+type ProfileSection =
+  | 'overview'
+  | 'favorites'
+  | 'friends'
+  | 'requests'
+  | 'following'
+  | 'followers'
+  | 'add';
 
 interface ProfileScreenProps {
   open: boolean;
@@ -88,6 +96,7 @@ interface ProfileScreenProps {
   profileAccent: string;
   playStats: PlayStatsMap;
   games: GameEntry[];
+  favoriteIds?: string[];
   currentStatus: PlayerStatus;
   currentGame: string;
   guestBio: string;
@@ -136,6 +145,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   profileAccent,
   playStats,
   games,
+  favoriteIds = [],
   currentStatus,
   currentGame,
   guestBio,
@@ -159,12 +169,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [noteDraft, setNoteDraft] = useState(customPresence.note);
   const [editingLook, setEditingLook] = useState(false);
-  const [guestSection, setGuestSection] = useState<'overview' | 'friends' | 'add'>('overview');
+  const [guestSection, setGuestSection] = useState<'overview' | 'favorites' | 'friends' | 'add'>(
+    'overview'
+  );
   const [guestEditingBio, setGuestEditingBio] = useState(false);
   const [guestBioDraft, setGuestBioDraft] = useState(guestBio);
   const [guestBioError, setGuestBioError] = useState('');
   const [guestFriendInput, setGuestFriendInput] = useState('');
   const [guestAddFeedback, setGuestAddFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [brokenGameCovers, setBrokenGameCovers] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setNoteDraft(customPresence.note);
@@ -920,6 +933,112 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const recentGames = getRecentGames(playStats, 6);
   const totalPlayMs = getTotalPlayTimeMs(playStats);
   const gameById = new Map(games.map((g) => [g.id, g]));
+  const favIdSet = new Set(favoriteIds);
+  const favoriteGames = games.filter((g) => favIdSet.has(g.id));
+
+  const getGameInitials = (name: string) =>
+    name
+      .replace(/[^A-Za-z0-9À-ú ]/g, '')
+      .split(' ')
+      .filter(Boolean)
+      .map((s) => s[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'PS';
+
+  const renderGameCoverThumb = (
+    gameId: string,
+    name: string,
+    cover: string,
+    c1?: string,
+    c2?: string,
+    boxClass = 'ps4p-recent-cover'
+  ) => {
+    const showImg = Boolean(cover && !brokenGameCovers[gameId]);
+    const bg = `linear-gradient(150deg, ${c1 || '#1f5bc4'}, ${c2 || '#123a8c'})`;
+    return (
+      <div className={boxClass} style={{ background: bg }}>
+        {showImg ? (
+          <img
+            src={cover}
+            alt={name}
+            className="ps4p-game-thumb-img"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onError={() => setBrokenGameCovers((prev) => ({ ...prev, [gameId]: true }))}
+          />
+        ) : (
+          <span>{getGameInitials(name)}</span>
+        )}
+      </div>
+    );
+  };
+
+  const renderFavoriteGamesSection = (compact = false) => {
+    const displayed = compact ? favoriteGames.slice(0, 4) : favoriteGames;
+    return (
+      <section className="ps4p-section">
+        <div className="ps4p-sec-head">
+          <h2 className="ps4p-sec-title">Jogos favoritos ({favoriteGames.length})</h2>
+          {compact && favoriteGames.length > 0 && (
+            <button
+              type="button"
+              className="ps4p-link-btn"
+              onClick={() => {
+                if (authUser) setSection('favorites');
+                else setGuestSection('favorites');
+              }}
+            >
+              Ver todos ›
+            </button>
+          )}
+        </div>
+
+        {favoriteGames.length === 0 ? (
+          <p className="ps4p-empty">Nenhum jogo favorito ainda.</p>
+        ) : (
+          <div className="ps4p-fav-grid">
+            {displayed.map((g) => {
+              const stat = playStats[g.id];
+              const isFolder = g.kind === 'folder';
+              const meta =
+                stat && stat.totalMs > 0
+                  ? `${g.platformLabel || 'Web'} · ${formatPlayTimePt(stat.totalMs)}`
+                  : g.platformLabel ||
+                    (isFolder ? 'Pasta' : g.kind === 'swf' ? 'Flash' : g.kind === 'rom' ? 'Emulador' : 'Web');
+
+              return (
+                <div key={g.id} className="ps4p-fav-card">
+                  <button
+                    type="button"
+                    className="ps4p-fav-main"
+                    onClick={() => onLaunchGame(g)}
+                    aria-label={isFolder ? `Abrir ${g.name}` : `Jogar ${g.name}`}
+                  >
+                    {renderGameCoverThumb(g.id, g.name, g.cover, g.c1, g.c2, 'ps4p-fav-thumb')}
+                    <div className="ps4p-fav-info">
+                      <strong title={g.name}>{g.name}</strong>
+                      <span>{meta}</span>
+                    </div>
+                  </button>
+                  <div className="ps4p-fav-actions">
+                    <button
+                      type="button"
+                      className="ps4p-btn primary sm"
+                      onClick={() => onLaunchGame(g)}
+                    >
+                      <Play className="ps4p-ico-sm" aria-hidden="true" fill="currentColor" />
+                      <span>{isFolder ? 'Abrir' : 'Jogar'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   const bannerBg = (
     <div
@@ -1076,16 +1195,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             const cover = liveGameEntry?.cover || entry.cover || '';
             return (
               <div key={entry.gameId} className="ps4p-recent-row">
-                <div
-                  className="ps4p-recent-cover"
-                  style={
-                    cover
-                      ? { background: `url("${cover}") center/cover` }
-                      : undefined
-                  }
-                >
-                  {!cover && <span>{(entry.name || 'P')[0].toUpperCase()}</span>}
-                </div>
+                {renderGameCoverThumb(
+                  entry.gameId,
+                  liveGameEntry?.name || entry.name,
+                  cover,
+                  liveGameEntry?.c1,
+                  liveGameEntry?.c2,
+                  'ps4p-recent-cover'
+                )}
                 <div className="ps4p-recent-info">
                   <strong>{liveGameEntry?.name || entry.name}</strong>
                   <span>
@@ -1095,14 +1212,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </span>
                 </div>
                 {liveGameEntry && (
-                  <button
-                    type="button"
-                    className="ps4p-btn ghost sm"
-                    onClick={() => onLaunchGame(liveGameEntry)}
-                  >
-                    <Play className="ps4p-ico-sm" aria-hidden="true" fill="currentColor" />
-                    <span>Jogar</span>
-                  </button>
+                  <div className="ps4p-recent-actions">
+                    <button
+                      type="button"
+                      className="ps4p-btn primary sm"
+                      onClick={() => onLaunchGame(liveGameEntry)}
+                    >
+                      <Play className="ps4p-ico-sm" aria-hidden="true" fill="currentColor" />
+                      <span>{liveGameEntry.kind === 'folder' ? 'Abrir' : 'Jogar'}</span>
+                    </button>
+                  </div>
                 )}
               </div>
             );
@@ -1239,6 +1358,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <button
                   type="button"
                   className="ps4p-count-btn"
+                  onClick={() => setGuestSection('favorites')}
+                >
+                  <b>{favoriteGames.length}</b> Favoritos
+                </button>
+                <span className="ps4p-sep" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  className="ps4p-count-btn"
                   onClick={() => setGuestSection('friends')}
                 >
                   <b>{guestFriends.length}</b> Amigos
@@ -1254,7 +1381,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <button
                 type="button"
                 className="ps4p-btn ghost"
-                onClick={() => setEditingLook((v) => !v)}
+                onClick={() => {
+                  setGuestSection('overview');
+                  setEditingLook((v) => !v);
+                }}
               >
                 <Palette className="ps4p-ico-btn" aria-hidden="true" />
                 <span>Aparência</span>
@@ -1296,6 +1426,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <LayoutGrid className="ps4p-ico-sm" aria-hidden="true" />
                   <span>Visão Geral</span>
                 </span>
+              </button>
+              <button
+                type="button"
+                className={`ps4p-rail-item${guestSection === 'favorites' ? ' on' : ''}`}
+                onClick={() => setGuestSection('favorites')}
+              >
+                <span className="ps4p-rail-label">
+                  <Star className="ps4p-ico-sm" aria-hidden="true" />
+                  <span>Favoritos</span>
+                </span>
+                <b className="ps4p-rail-num">{favoriteGames.length}</b>
               </button>
               <button
                 type="button"
@@ -1387,6 +1528,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </section>
 
                   {renderCustomizationBlock()}
+                  {renderFavoriteGamesSection(true)}
                   {renderRecentGamesSection()}
 
                   <section className="ps4p-section">
@@ -1422,6 +1564,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </section>
                 </>
               )}
+
+              {guestSection === 'favorites' && renderFavoriteGamesSection(false)}
 
               {guestSection === 'friends' && (
                 <section className="ps4p-section">
@@ -1879,6 +2023,50 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </div>
                 </div>
               </section>
+
+              <section className="ps4p-section">
+                <div className="ps4p-sec-head">
+                  <h2 className="ps4p-sec-title">Quem analisou este perfil ({selectedViewers.length})</h2>
+                  <span className="ps4p-mod-note">
+                    <Eye className="ps4p-ico-sm" aria-hidden="true" />
+                    Público
+                  </span>
+                </div>
+                {selectedViewers.length === 0 ? (
+                  <p className="ps4p-empty">Ninguém analisou este perfil ainda.</p>
+                ) : (
+                  <div className="ps4p-list">
+                    {selectedViewers.slice(0, 12).map((v) => (
+                      <div key={v.id} className="ps4p-row">
+                        <div className="ps4p-row-main">
+                          <div
+                            className="ps4p-row-av"
+                            style={
+                              v.viewerPhotoUrl
+                                ? { background: `url("${v.viewerPhotoUrl}") center/cover` }
+                                : undefined
+                            }
+                          >
+                            {!v.viewerPhotoUrl && (
+                              <span>{(v.viewerName || 'P')[0].toUpperCase()}</span>
+                            )}
+                          </div>
+                          <div className="ps4p-row-info">
+                            <div className="ps4p-row-title">
+                              <strong>{v.viewerName}</strong>
+                            </div>
+                            <div className="ps4p-row-meta">
+                              <span className="ps4p-status st-offline">
+                                Analisou · {formatRelativeTimePt(v.viewedAtMs)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </main>
           </div>
         </div>
@@ -1970,6 +2158,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <button
                 type="button"
                 className="ps4p-count-btn"
+                onClick={() => setSection('favorites')}
+              >
+                <b>{favoriteGames.length}</b> Favoritos
+              </button>
+              <span className="ps4p-sep" aria-hidden="true">·</span>
+              <button
+                type="button"
+                className="ps4p-count-btn"
                 onClick={() => setSection('friends')}
               >
                 <b>{friendsCount}</b> Amigos
@@ -2005,7 +2201,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               className="ps4p-btn ghost"
-              onClick={() => setEditingLook((v) => !v)}
+              onClick={() => {
+                setSection('overview');
+                setEditingLook((v) => !v);
+              }}
             >
               <Palette className="ps4p-ico-btn" aria-hidden="true" />
               <span>Aparência</span>
@@ -2043,6 +2242,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <LayoutGrid className="ps4p-ico-sm" aria-hidden="true" />
                 <span>Visão Geral</span>
               </span>
+            </button>
+            <button
+              type="button"
+              className={`ps4p-rail-item${section === 'favorites' ? ' on' : ''}`}
+              onClick={() => setSection('favorites')}
+            >
+              <span className="ps4p-rail-label">
+                <Star className="ps4p-ico-sm" aria-hidden="true" />
+                <span>Favoritos</span>
+              </span>
+              <b className="ps4p-rail-num">{favoriteGames.length}</b>
             </button>
             <button
               type="button"
@@ -2174,6 +2384,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </section>
 
                 {renderCustomizationBlock()}
+                {renderFavoriteGamesSection(true)}
                 {renderRecentGamesSection()}
 
                 <section className="ps4p-section">
@@ -2286,6 +2497,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </section>
               </>
             )}
+
+            {section === 'favorites' && renderFavoriteGamesSection(false)}
 
             {section === 'requests' && (
               <section className="ps4p-section">

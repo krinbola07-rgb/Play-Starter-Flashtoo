@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { AboutScreen } from './components/AboutScreen';
+import { FolderScreen } from './components/FolderScreen';
 import { GameLaunch } from './components/GameLaunch';
 import { type CropTargetKind, ImageCropModal } from './components/ImageCropModal';
 import { IntroScreen } from './components/IntroScreen';
@@ -283,6 +284,8 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [activeFolder, setActiveFolder] = useState<GameEntry | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [profileIntent, setProfileIntent] = useState<ProfileNavigationIntent | null>(null);
@@ -325,6 +328,8 @@ export default function App() {
   const profileRef = useRef<HTMLDivElement | null>(null);
   const newsRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
+  const folderRef = useRef<HTMLDivElement | null>(null);
+  const folderReturnRef = useRef<'home' | 'library'>('home');
   const webRef = useRef<HTMLDivElement | null>(null);
   const launchRef = useRef<HTMLDivElement | null>(null);
   const fphotoRef = useRef<HTMLInputElement | null>(null);
@@ -574,6 +579,7 @@ export default function App() {
         url: resolveGameAsset(g.url),
         swf: resolveGameAsset(g.swf),
         rom: g.rom ? resolveGameAsset(g.rom) : '',
+        folderGames: g.folderGames ? normalizeGames(g.folderGames) : undefined,
       }));
 
     const loadGames = async () => {
@@ -700,6 +706,8 @@ export default function App() {
     } else if (
       mode === 'profile' ||
       mode === 'news' ||
+      mode === 'library' ||
+      mode === 'folder' ||
       mode === 'app' ||
       mode === 'about' ||
       mode === 'menu'
@@ -753,6 +761,7 @@ export default function App() {
             name: g.name,
             desc: g.desc,
             game: true,
+            kind: g.kind,
             favorite: favSet.has(g.id),
             c1: g.c1,
             c2: g.c2,
@@ -763,6 +772,7 @@ export default function App() {
             rom: g.rom,
             core: g.core,
             platformLabel: g.platformLabel,
+            folderGames: g.folderGames,
           }))
         : gamesLoaded
         ? [
@@ -941,6 +951,42 @@ export default function App() {
       setLibraryOpen(false);
       setHomeAway(false);
       setMode('home');
+    });
+  }, [mode, setMode, settings.anim]);
+
+  const openFolder = useCallback(
+    (folder: GameEntry, returnTo: 'home' | 'library', rect: RectBox | null) => {
+      appRectRef.current = rect;
+      folderReturnRef.current = returnTo;
+      setActiveFolder(folder);
+      setMode('busy');
+      setHomeAway(true);
+      if (returnTo === 'library') {
+        setLibraryOpen(false);
+      }
+      setFolderOpen(true);
+      requestAnimationFrame(() => {
+        runRevealAnim(folderRef.current, rect, settings.anim, () => setMode('folder'));
+      });
+    },
+    [setMode, settings.anim]
+  );
+
+  const closeFolder = useCallback(() => {
+    if (mode !== 'folder') return;
+    setMode('busy');
+    playBackSound();
+    const returnTo = folderReturnRef.current;
+    runConcealAnim(folderRef.current, appRectRef.current, settings.anim, () => {
+      setFolderOpen(false);
+      if (returnTo === 'library') {
+        setLibraryOpen(true);
+        setHomeAway(true);
+        setMode('library');
+      } else {
+        setHomeAway(false);
+        setMode('home');
+      }
     });
   }, [mode, setMode, settings.anim]);
 
@@ -1420,6 +1466,7 @@ export default function App() {
       const rect = idx >= 0 ? getRectFromElement(artRefs.current[idx]) : null;
       appRectRef.current = rect;
       setLibraryOpen(false);
+      setFolderOpen(false);
       setProfileOpen(false);
       setMode('busy');
       setHomeAway(true);
@@ -1461,6 +1508,11 @@ export default function App() {
 
   const launchGameEntry = useCallback(
     (game: GameEntry) => {
+      if (game.kind === 'folder' && game.folderGames) {
+        playOkSound();
+        openFolder(game, libraryOpen ? 'library' : 'home', null);
+        return;
+      }
       playStartGameSound();
       launchGame(
         {
@@ -1481,7 +1533,7 @@ export default function App() {
         -1
       );
     },
-    [launchGame]
+    [launchGame, libraryOpen, openFolder]
   );
 
   const handleOpenLocalRom = useCallback(
@@ -1608,12 +1660,33 @@ export default function App() {
       } else if (it.id === 'cfg') {
         playOkSound();
         openPanel('set', getRectFromElement(artRefs.current[idx]));
+      } else if (it.kind === 'folder' && it.folderGames) {
+        playOkSound();
+        openFolder(
+          {
+            id: it.id,
+            name: it.name,
+            baseName: it.name,
+            kind: 'folder',
+            c1: it.c1 || '#1f5bc4',
+            c2: it.c2 || '#123a8c',
+            cover: it.cover || '',
+            bg: it.bg || '',
+            url: '',
+            swf: '',
+            platformLabel: it.platformLabel,
+            desc: it.desc,
+            folderGames: it.folderGames,
+          },
+          'home',
+          getRectFromElement(artRefs.current[idx])
+        );
       } else {
         playStartGameSound();
         launchGame(it, idx);
       }
     },
-    [launchGame, openLibrary, openNews, openPanel, openProfile, openWeb]
+    [launchGame, openFolder, openLibrary, openNews, openPanel, openProfile, openWeb]
   );
 
   const closeMenu = useCallback(
@@ -1718,14 +1791,14 @@ export default function App() {
   const openTileOptions = useCallback(() => {
     const it = items[sel];
     if (!it) return;
-    const isRealGame = Boolean(it.game && !it.emptySlot);
+    const isRealGame = Boolean(it.game && !it.emptySlot && it.kind !== 'folder');
     const isFav = favoriteIds.includes(it.id);
     setMode('menu');
     setMenuTitle(it.name);
     setMenuIdx(0);
     setMenuItems([
       {
-        label: it.sys ? 'Abrir' : 'Iniciar',
+        label: it.sys || it.kind === 'folder' ? 'Abrir' : 'Iniciar',
         run: () => {
           closeMenu(false);
           activateTile(it, sel);
@@ -2136,6 +2209,8 @@ export default function App() {
         if (a === 'circle' || a === 'ps') closeNews();
       } else if (mode === 'library') {
         if (a === 'circle' || a === 'ps') closeLibrary();
+      } else if (mode === 'folder') {
+        if (a === 'circle' || a === 'ps') closeFolder();
       } else if (mode === 'web') {
         if (a === 'ps') closeAppOrWeb();
       } else if (mode === 'launch') {
@@ -2150,6 +2225,7 @@ export default function App() {
       adjustPanelItem,
       closeAbout,
       closeAppOrWeb,
+      closeFolder,
       closeLaunch,
       closeLibrary,
       closeMenu,
@@ -2297,6 +2373,7 @@ export default function App() {
             profileOpen ||
             newsOpen ||
             libraryOpen ||
+            folderOpen ||
             Boolean(activePanel) ||
             (!introVisible && Boolean(items[sel]?.game && settings.gamebg))
           }
@@ -2470,11 +2547,18 @@ export default function App() {
           games={games}
           favoriteIds={favoriteIds}
           playStats={playStats}
-          onToggleFavorite={(g) => handleToggleFavorite(g.id, g.name)}
           onLaunchGame={launchGameEntry}
           onOpenLocalRom={handleOpenLocalRom}
           onClose={closeLibrary}
           libraryRef={libraryRef}
+        />
+
+        <FolderScreen
+          open={folderOpen}
+          folder={activeFolder}
+          onLaunchGame={launchGameEntry}
+          onClose={closeFolder}
+          folderRef={folderRef}
         />
 
         <NewsScreen
@@ -2498,6 +2582,7 @@ export default function App() {
           profileAccent={profileAccent}
           playStats={playStats}
           games={games}
+          favoriteIds={favoriteIds}
           currentStatus={livePresenceStatus}
           currentGame={livePresenceGame}
           guestBio={guestBio}

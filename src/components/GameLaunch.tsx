@@ -268,9 +268,12 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               onPointerCancel={handlePointerEnd}
               onKeyDown={handleKeyDown}
             >
-              <span className="ps-pull-grip" aria-hidden="true" />
+              <span className="ps-pull-pill">
+                <span className="ps-pull-grip" aria-hidden="true" />
+                <span className="ps-pull-mini">Sair</span>
+              </span>
               {showTapHint && !dragging && (
-                <span className="ps-pull-hint">Puxe para sair</span>
+                <span className="ps-pull-hint">Puxe até embaixo para sair</span>
               )}
             </button>
           </div>

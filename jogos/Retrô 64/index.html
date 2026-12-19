@@ -69,12 +69,12 @@
   <iframe id="frame" allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"></iframe>
 
   <script>
-    // Carrega o arquivo sm-64.html enviado pelo usuário em iframe limpo
+    // Carrega o arquivo sm-64.html com controles virtuais persistentes
     document.getElementById('launch').addEventListener('click', () => {
       document.getElementById('wrap').style.display = 'none';
       const f = document.getElementById('frame');
       f.style.display = 'block';
-      f.src = 'sm-64.html';
+      f.src = '../sm-64.html';
     });
   </script>
 </body>

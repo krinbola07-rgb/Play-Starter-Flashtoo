@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { computeCropDrawRect } from '../lib/playerData';
 
@@ -14,11 +14,20 @@ interface ImageCropModalProps {
 
 const CROP_CONFIG: Record<
   CropTargetKind,
-  { title: string; subtitle: string; aspect: number; outW: number; outH: number; maxBytes: number }
+  {
+    title: string;
+    subtitle: string;
+    sizeLabel: string;
+    aspect: number;
+    outW: number;
+    outH: number;
+    maxBytes: number;
+  }
 > = {
   avatar: {
     title: 'Recortar foto de perfil',
-    subtitle: 'Arraste a imagem e ajuste o zoom para escolher a parte exata.',
+    subtitle: 'Arraste a imagem, use o zoom ou as setas do teclado para enquadrar.',
+    sizeLabel: '256 × 256 px',
     aspect: 1,
     outW: 256,
     outH: 256,
@@ -26,7 +35,8 @@ const CROP_CONFIG: Record<
   },
   banner: {
     title: 'Recortar banner do perfil',
-    subtitle: 'Arraste e dê zoom para enquadrar a faixa que vai aparecer no topo.',
+    subtitle: 'Arraste e ajuste o zoom para escolher a faixa exibida no topo.',
+    sizeLabel: '1280 × 400 px',
     aspect: 16 / 5,
     outW: 1280,
     outH: 400,
@@ -63,13 +73,21 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const [error, setError] = useState('');
   const [applying, setApplying] = useState(false);
 
+  const latestRef = useRef({ zoom, offset, imgSize, stageSize });
+  latestRef.current = { zoom, offset, imgSize, stageSize };
+
   useEffect(() => {
     if (!open) return;
     setZoom(1);
     setOffset({ x: 0, y: 0 });
-    setImgSize({ w: 0, h: 0 });
     setError('');
     setApplying(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setImgSize({ w: el.naturalWidth, h: el.naturalHeight });
+    } else {
+      setImgSize({ w: 0, h: 0 });
+    }
   }, [open, src, kind]);
 
   useEffect(() => {
@@ -92,6 +110,55 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     };
   }, [open, kind]);
 
+  const applyZoom = useCallback((nextRaw: number) => {
+    const { imgSize: curImg, stageSize: curStage, offset: curOff } = latestRef.current;
+    const nextZoom = Math.max(1, Math.min(3, Number(nextRaw.toFixed(2))));
+    setZoom(nextZoom);
+    if (curImg.w && curImg.h) {
+      const clamped = computeCropDrawRect({
+        imgW: curImg.w,
+        imgH: curImg.h,
+        cropW: curStage.w,
+        cropH: curStage.h,
+        zoom: nextZoom,
+        offsetX: curOff.x,
+        offsetY: curOff.y,
+      });
+      setOffset({ x: clamped.clampedOffsetX, y: clamped.clampedOffsetY });
+    }
+  }, []);
+
+  const nudgeOffset = useCallback((dx: number, dy: number) => {
+    const { imgSize: curImg, stageSize: curStage, offset: curOff, zoom: curZoom } = latestRef.current;
+    if (!curImg.w || !curImg.h) return;
+    const clamped = computeCropDrawRect({
+      imgW: curImg.w,
+      imgH: curImg.h,
+      cropW: curStage.w,
+      cropH: curStage.h,
+      zoom: curZoom,
+      offsetX: curOff.x + dx,
+      offsetY: curOff.y + dy,
+    });
+    setOffset({ x: clamped.clampedOffsetX, y: clamped.clampedOffsetY });
+  }, []);
+
+  // Non-passive wheel zoom listener (avoids Chromium passive listener console warning)
+  useEffect(() => {
+    if (!open) return;
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const curZoom = latestRef.current.zoom;
+      applyZoom(curZoom + (e.deltaY < 0 ? 0.12 : -0.12));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, [open, applyZoom]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -99,11 +166,26 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         e.preventDefault();
         e.stopPropagation();
         onCancel();
+        return;
+      }
+      const step = e.shiftKey ? 24 : 8;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        nudgeOffset(step, 0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nudgeOffset(-step, 0);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        nudgeOffset(0, step);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        nudgeOffset(0, -step);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onCancel]);
+  }, [open, onCancel, nudgeOffset]);
 
   const cropGeom = useMemo(() => {
     if (!imgSize.w || !imgSize.h || !stageSize.w || !stageSize.h) return null;
@@ -126,23 +208,6 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const renderedH = imgSize.h * baseScale * zoom;
   const dispX = cropGeom ? cropGeom.clampedOffsetX : 0;
   const dispY = cropGeom ? cropGeom.clampedOffsetY : 0;
-
-  const updateZoom = (nextRaw: number) => {
-    const nextZoom = Math.max(1, Math.min(3, Number(nextRaw.toFixed(2))));
-    setZoom(nextZoom);
-    if (imgSize.w && imgSize.h) {
-      const clamped = computeCropDrawRect({
-        imgW: imgSize.w,
-        imgH: imgSize.h,
-        cropW: stageSize.w,
-        cropH: stageSize.h,
-        zoom: nextZoom,
-        offsetX: offset.x,
-        offsetY: offset.y,
-      });
-      setOffset({ x: clamped.clampedOffsetX, y: clamped.clampedOffsetY });
-    }
-  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!imgSize.w || !imgSize.h) return;
@@ -251,19 +316,18 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             ref={stageRef}
             className={`ps-crop-stage ${kind}`}
             style={{ aspectRatio: String(cfg.aspect) }}
+            tabIndex={0}
+            aria-label="Área de ajuste do recorte"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
-            onWheel={(e) => {
-              e.preventDefault();
-              updateZoom(zoom + (e.deltaY < 0 ? 0.12 : -0.12));
-            }}
           >
             <img
               ref={imgRef}
               src={src}
-              alt=""
+              alt="Pré-visualização do recorte"
+              referrerPolicy="no-referrer"
               draggable={false}
               className="ps-crop-img"
               style={
@@ -287,12 +351,16 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               }}
             />
             <div className="ps-crop-grid" aria-hidden="true" />
+            {kind === 'avatar' && <div className="ps-crop-circle-guide" aria-hidden="true" />}
             <div className="ps-crop-border" aria-hidden="true" />
           </div>
-          <span className="ps-crop-drag-hint">
-            <Move aria-hidden="true" />
-            <span>Arraste para posicionar</span>
-          </span>
+          <div className="ps-crop-meta">
+            <span className="ps-crop-drag-hint">
+              <Move aria-hidden="true" />
+              <span>Arraste para posicionar</span>
+            </span>
+            <span className="ps-crop-dim">{cfg.sizeLabel}</span>
+          </div>
         </div>
 
         <div className="ps-crop-controls">
@@ -300,7 +368,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             type="button"
             className="ps-crop-zoom-btn"
             aria-label="Diminuir zoom"
-            onClick={() => updateZoom(zoom - 0.15)}
+            onClick={() => applyZoom(zoom - 0.15)}
             disabled={zoom <= 1}
           >
             <ZoomOut aria-hidden="true" />
@@ -313,13 +381,13 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             step={0.02}
             value={zoom}
             aria-label="Zoom da imagem"
-            onChange={(e) => updateZoom(Number(e.target.value))}
+            onChange={(e) => applyZoom(Number(e.target.value))}
           />
           <button
             type="button"
             className="ps-crop-zoom-btn"
             aria-label="Aumentar zoom"
-            onClick={() => updateZoom(zoom + 0.15)}
+            onClick={() => applyZoom(zoom + 0.15)}
             disabled={zoom >= 3}
           >
             <ZoomIn aria-hidden="true" />

@@ -39,10 +39,17 @@ export function scanGamesDirectory(rootDir: string): GameEntry[] {
   const gameDirents = safeReadDir(jogosDir);
   const gameEntries: GameFolderEntry[] = gameDirents.map((d) => {
     if (d.isDirectory()) {
+      const subDir = path.join(jogosDir, d.name);
       const hasIndex =
-        fs.existsSync(path.join(jogosDir, d.name, 'index.html')) ||
-        fs.existsSync(path.join(jogosDir, d.name, 'index.htm'));
-      return { name: d.name, isDirectory: true, hasIndexHtml: hasIndex };
+        fs.existsSync(path.join(subDir, 'index.html')) ||
+        fs.existsSync(path.join(subDir, 'index.htm'));
+      if (hasIndex) {
+        return { name: d.name, isDirectory: true, hasIndexHtml: true };
+      }
+      const children = safeReadDir(subDir)
+        .filter((child) => child.isFile())
+        .map((child) => child.name);
+      return { name: d.name, isDirectory: true, hasIndexHtml: false, children };
     }
     return { name: d.name, isDirectory: false };
   });

@@ -1,4 +1,5 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
+import { Star } from 'lucide-react';
 import type { AppMode, RectBox, TileItem } from '../types/ps';
 
 interface TileRowProps {
@@ -126,11 +127,18 @@ export const TileRow: React.FC<TileRowProps> = ({
     active: false,
   });
   const swipedRef = useRef(false);
+  const slideLockUntilRef = useRef(0);
+  const [brokenCovers, setBrokenCovers] = useState<Record<string, boolean>>({});
 
   const T = 15 * unitPx * tileScale;
   const G = 1.3 * unitPx;
   const pos = 8 * unitPx + Math.min(selectedIndex, 2) * (T + G);
   const translateX = pos - selectedIndex * (T + G);
+
+  const selectWithLock = (idx: number) => {
+    slideLockUntilRef.current = Date.now() + 380;
+    onSelect(idx);
+  };
 
   return (
     <div
@@ -152,7 +160,7 @@ export const TileRow: React.FC<TileRowProps> = ({
             swipedRef.current = false;
           }, 350);
           if (mode === 'home') {
-            onSelect(dx < 0 ? selectedIndex + 1 : selectedIndex - 1);
+            selectWithLock(dx < 0 ? selectedIndex + 1 : selectedIndex - 1);
           }
         }
       }}
@@ -169,71 +177,80 @@ export const TileRow: React.FC<TileRowProps> = ({
             .slice(0, 2)
             .toUpperCase();
 
-          const artBg = it.cover
-            ? `url("${it.cover}") center/cover`
-            : `linear-gradient(150deg,${it.c1 || '#1f5bc4'},${it.c2 || '#123a8c'})`;
+          const showCoverImg = Boolean(it.cover && !brokenCovers[it.id]);
+          const fallbackBg = `linear-gradient(150deg,${it.c1 || '#1f5bc4'},${it.c2 || '#123a8c'})`;
 
           return (
-            <button
+            <div
               key={it.id}
-              type="button"
-              className={`tile${isSel ? ' sel' : ''}`}
-              data-i={i}
-              aria-label={it.name}
-              aria-pressed={isSel}
+              className={`tile-wrap${isSel ? ' sel' : ''}`}
               style={{ '--i': i } as React.CSSProperties}
               onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse' && mode === 'home' && selectedIndex !== i) {
-                  onSelect(i);
-                }
-              }}
-              onClick={() => {
-                if (swipedRef.current || mode !== 'home') return;
-                if (selectedIndex === i) {
-                  onActivate(it, i);
-                } else {
-                  onSelect(i);
-                }
+                if (e.pointerType !== 'mouse' || mode !== 'home' || selectedIndex === i) return;
+                if (Date.now() < slideLockUntilRef.current) return;
+                selectWithLock(i);
               }}
             >
-              {it.sys && it.icon ? (
-                <div
-                  className="art sysart"
-                  ref={(el) => {
-                    artRefs.current[i] = el;
-                  }}
-                >
-                  {SYS_ICONS[it.icon]}
-                  {it.badge && <span className="ps-tile-badge">{it.badge}</span>}
+              <button
+                type="button"
+                className={`tile${isSel ? ' sel' : ''}`}
+                data-i={i}
+                aria-label={it.name}
+                aria-pressed={isSel}
+                onClick={() => {
+                  if (swipedRef.current || mode !== 'home') return;
+                  if (selectedIndex === i) {
+                    onActivate(it, i);
+                  } else {
+                    selectWithLock(i);
+                  }
+                }}
+              >
+                {it.sys && it.icon ? (
+                  <div
+                    className="art sysart"
+                    ref={(el) => {
+                      artRefs.current[i] = el;
+                    }}
+                  >
+                    {SYS_ICONS[it.icon]}
+                    {it.badge && <span className="ps-tile-badge">{it.badge}</span>}
+                  </div>
+                ) : (
+                  <div
+                    className="art"
+                    ref={(el) => {
+                      artRefs.current[i] = el;
+                    }}
+                    style={{ background: fallbackBg }}
+                  >
+                    {showCoverImg ? (
+                      <img
+                        src={it.cover}
+                        alt={it.name}
+                        className="art-img"
+                        referrerPolicy="no-referrer"
+                        draggable={false}
+                        onError={() => setBrokenCovers((prev) => ({ ...prev, [it.id]: true }))}
+                      />
+                    ) : (
+                      <span className="ini">{initials || 'PS'}</span>
+                    )}
+                    {it.favorite && !isSel && (
+                      <span className="ps-tile-fav" aria-label="Favorito" title="Favorito">
+                        <Star aria-hidden="true" fill="currentColor" />
+                      </span>
+                    )}
+                    {it.badge && <span className="ps-tile-badge">{it.badge}</span>}
+                  </div>
+                )}
+                <div className="start">{it.sys || it.kind === 'folder' ? 'Abrir' : 'Iniciar'}</div>
+                <div className="cap">
+                  <h2>{it.name}</h2>
+                  <p>{it.desc}</p>
                 </div>
-              ) : (
-                <div
-                  className="art"
-                  ref={(el) => {
-                    artRefs.current[i] = el;
-                  }}
-                  style={{ background: artBg }}
-                >
-                  {!it.cover && <span className="ini">{initials || 'PS'}</span>}
-                  {it.favorite && (
-                    <span className="ps-tile-fav" aria-label="Favorito" title="Favorito">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M12 2.6l2.9 6.06 6.68.9-4.88 4.68 1.2 6.62L12 17.65l-5.9 3.21 1.2-6.62-4.88-4.68 6.68-.9z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                    </span>
-                  )}
-                  {it.badge && <span className="ps-tile-badge">{it.badge}</span>}
-                </div>
-              )}
-              <div className="start">{it.sys ? 'Abrir' : 'Iniciar'}</div>
-              <div className="cap">
-                <h2>{it.name}</h2>
-                <p>{it.desc}</p>
-              </div>
-            </button>
+              </button>
+            </div>
           );
         })}
       </div>

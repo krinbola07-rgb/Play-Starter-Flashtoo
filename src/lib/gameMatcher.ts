@@ -5,6 +5,7 @@ export interface GameFolderEntry {
   name: string;
   isDirectory: boolean;
   hasIndexHtml?: boolean;
+  children?: Array<string | GameFolderEntry>;
 }
 
 export interface GameMetadataOverride {
@@ -114,11 +115,25 @@ export function formatGameTitle(baseName: string): string {
   return cleaned.trim() || baseName;
 }
 
-export function matchGameAssets(
+function lookupOverride(
+  metadataOverrides: Record<string, GameMetadataOverride>,
+  keys: string[]
+): GameMetadataOverride {
+  for (const key of keys) {
+    if (!key) continue;
+    if (metadataOverrides[key]) return metadataOverrides[key];
+    const lower = key.toLowerCase();
+    if (metadataOverrides[lower]) return metadataOverrides[lower];
+  }
+  return {};
+}
+
+function matchGameAssetsInternal(
   gameEntries: Array<string | GameFolderEntry>,
   coverFiles: string[],
   backgroundFiles: string[],
-  metadataOverrides: Record<string, GameMetadataOverride> = {}
+  metadataOverrides: Record<string, GameMetadataOverride>,
+  parentFolders: string[]
 ): GameEntry[] {
   const coverIndex = buildImageIndex(coverFiles);
   const bgIndex = buildImageIndex(backgroundFiles);
@@ -140,18 +155,35 @@ export function matchGameAssets(
     if (!entry.name || entry.name.startsWith('.')) continue;
 
     let baseName = '';
-    let kind: 'swf' | 'html' | 'rom' = 'html';
+    let kind: 'swf' | 'html' | 'rom' | 'folder' = 'html';
     let url = '';
     let swf = '';
     let rom = '';
     let core = '';
     let platformLabel = '';
+    let folderGames: GameEntry[] | undefined;
 
     if (entry.isDirectory) {
-      if (entry.hasIndexHtml === false) continue;
-      baseName = entry.name;
-      kind = 'html';
-      url = encodeSegments(['jogos', entry.name, 'index.html']);
+      if (entry.hasIndexHtml !== false) {
+        baseName = entry.name;
+        kind = 'html';
+        url = encodeSegments(['jogos', ...parentFolders, entry.name, 'index.html']);
+      } else if (entry.children && entry.children.length > 0 && parentFolders.length === 0) {
+        const nestedGames = matchGameAssetsInternal(
+          entry.children,
+          coverFiles,
+          backgroundFiles,
+          metadataOverrides,
+          [...parentFolders, entry.name]
+        );
+        if (nestedGames.length === 0) continue;
+        baseName = entry.name;
+        kind = 'folder';
+        folderGames = nestedGames;
+        platformLabel = `Pasta · ${nestedGames.length} ${nestedGames.length === 1 ? 'jogo' : 'jogos'}`;
+      } else {
+        continue;
+      }
     } else {
       const { base, ext } = splitExt(entry.name);
       if (IGNORED_DOC_FILES.has(entry.name.toLowerCase())) continue;
@@ -160,30 +192,45 @@ export function matchGameAssets(
       baseName = base;
       if (ext === '.swf') {
         kind = 'swf';
-        swf = encodeSegments(['jogos', entry.name]);
+        swf = encodeSegments(['jogos', ...parentFolders, entry.name]);
         platformLabel = 'Flash';
       } else if (isRom) {
         kind = 'rom';
-        rom = encodeSegments(['jogos', entry.name]);
+        rom = encodeSegments(['jogos', ...parentFolders, entry.name]);
       } else {
         kind = 'html';
-        url = encodeSegments(['jogos', entry.name]);
+        url = encodeSegments(['jogos', ...parentFolders, entry.name]);
         platformLabel = 'Web';
       }
     }
 
-    const dedupeKey = `${baseName.toLowerCase()}::${kind}`;
+    const dedupeKey = `${parentFolders.join('/')}::${baseName.toLowerCase()}::${kind}`;
     if (seenBaseNames.has(dedupeKey)) continue;
     seenBaseNames.add(dedupeKey);
 
-    const cover = findMatchingImage(baseName, 'covers', coverFiles, coverIndex);
-    const bg = findMatchingImage(baseName, 'backgrounds', backgroundFiles, bgIndex);
+    const relFolderPrefix = parentFolders.length > 0 ? `${parentFolders.join('/')}/` : '';
+    let cover =
+      findMatchingImage(baseName, 'covers', coverFiles, coverIndex) ||
+      (kind !== 'folder' && baseName.toLowerCase() === 'sm64'
+        ? findMatchingImage('sm-64', 'covers', coverFiles, coverIndex)
+        : '');
+    let bg =
+      findMatchingImage(baseName, 'backgrounds', backgroundFiles, bgIndex) ||
+      (kind !== 'folder' && baseName.toLowerCase() === 'sm64'
+        ? findMatchingImage('sm-64', 'backgrounds', backgroundFiles, bgIndex)
+        : '');
 
-    const override =
-      metadataOverrides[baseName] ||
-      metadataOverrides[baseName.toLowerCase()] ||
-      metadataOverrides[entry.name] ||
-      {};
+    if (kind === 'folder' && folderGames) {
+      if (!cover) cover = folderGames.find((g) => g.cover)?.cover || '';
+      if (!bg) bg = folderGames.find((g) => g.bg)?.bg || '';
+    }
+
+    const override = lookupOverride(metadataOverrides, [
+      `${relFolderPrefix}${baseName}`,
+      `${relFolderPrefix}${entry.name}`,
+      baseName,
+      entry.name,
+    ]);
 
     if (kind === 'rom') {
       const detected = detectEmulatorCore(entry.name, override.core);
@@ -191,17 +238,20 @@ export function matchGameAssets(
       platformLabel = detected?.label || 'Emulador';
     }
 
-    const palette = FALLBACK_PALETTES[hashString(baseName) % FALLBACK_PALETTES.length];
+    const idSeed = parentFolders.length > 0 ? `${parentFolders.join('/')}/${entry.name}` : entry.name;
+    const palette = FALLBACK_PALETTES[hashString(idSeed) % FALLBACK_PALETTES.length];
     const displayName = override.name || formatGameTitle(baseName);
     const defaultDesc =
-      kind === 'swf'
+      kind === 'folder'
+        ? `Pasta com ${folderGames?.length || 0} ${(folderGames?.length || 0) === 1 ? 'jogo' : 'jogos'}.`
+        : kind === 'swf'
         ? 'Jogo Flash (.swf) pronto para jogar com Ruffle.'
         : kind === 'rom'
         ? `ROM de ${platformLabel} pronta para jogar no emulador.`
         : 'Jogo Web (.html) pronto para iniciar.';
 
     games.push({
-      id: `game_${hashString(entry.name).toString(36)}`,
+      id: `game_${hashString(idSeed).toString(36)}`,
       name: displayName,
       baseName,
       kind,
@@ -212,10 +262,20 @@ export function matchGameAssets(
       url,
       swf,
       ...(kind === 'rom' ? { rom, core, platformLabel } : { platformLabel }),
+      ...(folderGames ? { folderGames } : {}),
       desc: override.desc || defaultDesc,
     });
   }
 
   games.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
   return games;
+}
+
+export function matchGameAssets(
+  gameEntries: Array<string | GameFolderEntry>,
+  coverFiles: string[],
+  backgroundFiles: string[],
+  metadataOverrides: Record<string, GameMetadataOverride> = {}
+): GameEntry[] {
+  return matchGameAssetsInternal(gameEntries, coverFiles, backgroundFiles, metadataOverrides, []);
 }

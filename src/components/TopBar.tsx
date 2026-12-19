@@ -47,14 +47,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         type="button"
         id="logo"
         className={logoOpen ? 'open' : ''}
-        title="Player Star ter"
+        title="Player Starter"
         onClick={() => {
           unlockAudio();
           setLogoOpen((prev) => !prev);
         }}
       >
         <span className="ps">PS</span>
-        <span className="full">Player Star ter</span>
+        <span className="full">Player Starter</span>
       </button>
       <div id="user">
         <button

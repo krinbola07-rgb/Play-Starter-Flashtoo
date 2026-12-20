@@ -1,86 +1,32 @@
 {
   "sm-64": {
     "name": "Super Mario 64",
-    "desc": "Explore os mundos em 3D do castelo clássico direto no navegador com controle virtual e suporte ao Fire Stick.",
+    "desc": "Explore os mundos em 3D do castelo clássico direto no navegador com controle virtual para celular e suporte ao Fire Stick.",
     "c1": "#d92b2b",
     "c2": "#0d2b7a"
   },
-  "Super Mario Kart": {
-    "name": "Super Mario Kart",
-    "desc": "Corra e faça drift em circuitos clássicos usando itens e turbo com controle completo na tela.",
-    "c1": "#e53935",
-    "c2": "#134074"
+  "GTA Vice City": {
+    "name": "GTA: Vice City",
+    "desc": "Aventura em mundo aberto 3D na cidade neon de Vice City com carros, missões, rádio e controles completos de toque.",
+    "c1": "#e83e8c",
+    "c2": "#1c0b3b"
   },
-  "Sonic the Hedgehog": {
-    "name": "Sonic the Hedgehog",
-    "desc": "Corra em alta velocidade pela Green Hill Zone com edição widescreen em WebAssembly e controle na tela.",
-    "c1": "#1a6ef5",
-    "c2": "#0b2466"
+  "Zelda Ocarina of Time": {
+    "name": "Zelda: Ocarina of Time",
+    "desc": "Viva a lendária jornada 3D em Hyrule via WebGL (Ship of Harkinian) com analógico virtual e botões touch na tela.",
+    "c1": "#1fa855",
+    "c2": "#0a291a"
   },
-  "Open Sonic": {
-    "name": "Open Sonic",
-    "desc": "Aventura cooperativa em plataforma de alta velocidade alternando entre heróis e controle virtual.",
-    "c1": "#2563eb",
-    "c2": "#0f2d5e"
-  },
-  "Cave Story": {
-    "name": "Cave Story",
-    "desc": "Explore cavernas misteriosas, enfrente chefes e desvende segredos com controles touch integrados.",
-    "c1": "#3b82f6",
-    "c2": "#141b38"
+  "The Simpsons Hit and Run": {
+    "name": "The Simpsons: Hit & Run",
+    "desc": "Dirija por Springfield em 3D com toda a família Simpson neste clássico de ação e perseguição direto no navegador.",
+    "c1": "#e6a817",
+    "c2": "#2c170b"
   },
   "Minecraft PE": {
     "name": "Minecraft PE",
-    "desc": "Construa blocos, explore terrenos em 3D e crie mundos com a edição portátil otimizada para toque.",
+    "desc": "Construa, mine e explore mundos infinitos em blocos 3D com a edição portátil otimizada e controles touch nativos.",
     "c1": "#4e9a2e",
-    "c2": "#1b3516"
-  },
-  "Bounce Tales": {
-    "name": "Bounce Tales",
-    "desc": "Salte por colinas encantadas, resolva desafios de física e enfrente armadilhas com controles na tela.",
-    "c1": "#d92d38",
-    "c2": "#12422a"
-  },
-  "Battle City": {
-    "name": "Battle City",
-    "desc": "Defenda a águia da sua base destruindo tanques inimigos neste clássico arcade com controle touch.",
-    "c1": "#d99b1e",
-    "c2": "#1f242d"
-  },
-  "Gravity Defied": {
-    "name": "Gravity Defied",
-    "desc": "Supere obstáculos íngremes e pistas técnicas de motocross em 2D com botões de toque responsivos.",
-    "c1": "#e06d1a",
-    "c2": "#1c222e"
-  },
-  "MultiHero": {
-    "name": "MultiHero",
-    "desc": "Lute em arenas de plataforma frenéticas com personagens variados e controle virtual integrado.",
-    "c1": "#7c3aed",
-    "c2": "#1e1b4b"
-  },
-  "Alley Cat": {
-    "name": "Alley Cat",
-    "desc": "Escale cercas, invada apartamentos e cumpra missões felinas neste clássico arcade com controle na tela.",
-    "c1": "#c026d3",
-    "c2": "#17112b"
-  },
-  "Tetris Max": {
-    "name": "Tetris Max",
-    "desc": "Empilhe tetraminós em ritmo acelerado com modo mobile dedicado e controles táteis diretos.",
-    "c1": "#0891b2",
-    "c2": "#0c1b33"
-  },
-  "Jewelbox": {
-    "name": "Jewelbox",
-    "desc": "Alinhe joias brilhantes em colunas e crie combos em cadeia com interface adaptada para celular.",
-    "c1": "#9333ea",
-    "c2": "#18102e"
-  },
-  "Geometry Web": {
-    "name": "Geometry Web",
-    "desc": "Salte no ritmo da música por fases geométricas de precisão com apenas um toque na tela.",
-    "c1": "#0ea5e9",
-    "c2": "#08203e"
+    "c2": "#162e11"
   }
 }

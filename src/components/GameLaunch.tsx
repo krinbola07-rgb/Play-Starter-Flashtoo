@@ -258,7 +258,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               src={game.url || 'about:blank'}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
               referrerPolicy="no-referrer"
-              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
               onLoad={() => {
                 try {
                   frameRef.current?.focus();

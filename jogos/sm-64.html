@@ -2,30 +2,42 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Super Mario 64</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
     html, body {
       width: 100%; height: 100%;
-      background: #000; color: #fff;
+      background: #040814;
+      color: #fff;
       font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
       overflow: hidden;
       -webkit-user-select: none;
       user-select: none;
+      touch-action: none;
     }
     #game-container {
       width: 100vw; height: 100vh;
+      width: 100vw; height: 100dvh;
       position: relative;
       background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    iframe {
+    iframe#smframe {
       width: 100%; height: 100%;
       border: 0; display: block;
       background: #000;
     }
 
-    /* Barra de status do controle virtual — sempre acessível, nunca some sozinha */
+    /* Barra de status do controle virtual — sempre acessível */
     #pad-toolbar {
       position: fixed;
       top: max(10px, env(safe-area-inset-top));
@@ -37,31 +49,32 @@
       pointer-events: auto;
     }
     .toolbar-btn {
-      height: 36px;
-      padding: 0 14px;
+      height: 34px;
+      padding: 0 13px;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.34);
-      background: rgba(6, 18, 48, 0.78);
+      background: rgba(6, 18, 48, 0.82);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       color: #fff;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      touch-action: manipulation;
       transition: background 0.14s, border-color 0.14s, transform 0.12s;
     }
     .toolbar-btn:hover {
-      background: rgba(20, 56, 130, 0.88);
+      background: rgba(20, 56, 130, 0.9);
       border-color: rgba(255, 255, 255, 0.78);
     }
     .toolbar-btn:active { transform: scale(0.97); }
     .toolbar-btn.is-active {
       border-color: #7cc4ff;
-      background: rgba(18, 62, 148, 0.82);
+      background: rgba(18, 62, 148, 0.86);
     }
 
     /* Gamepad virtual persistente (desktop + celular) */
@@ -79,13 +92,13 @@
       visibility: hidden;
     }
 
-    /* D-Pad contínuo à esquerda (aceita clique ou arrastar o dedo entre direções) */
+    /* D-Pad contínuo à esquerda (aceita toque ou arrastar entre direções e diagonais) */
     .dpad-area {
       position: absolute;
       bottom: max(18px, env(safe-area-inset-bottom));
       left: max(18px, env(safe-area-inset-left));
-      width: clamp(136px, 24vmin, 176px);
-      height: clamp(136px, 24vmin, 176px);
+      width: clamp(138px, 25vmin, 178px);
+      height: clamp(138px, 25vmin, 178px);
       pointer-events: auto;
       touch-action: none;
     }
@@ -93,34 +106,33 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(10, 22, 54, 0.45) 0%, rgba(4, 10, 28, 0.65) 100%);
-      border: 1.5px solid rgba(255, 255, 255, 0.25);
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.48);
+      background: radial-gradient(circle, rgba(14, 28, 64, 0.56) 0%, rgba(4, 10, 26, 0.76) 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
       pointer-events: none;
     }
     .dp-btn {
       position: absolute;
       width: 33.333%;
       height: 33.333%;
-      background: rgba(24, 46, 98, 0.72);
-      border: 1.5px solid rgba(255, 255, 255, 0.46);
+      background: rgba(24, 52, 112, 0.76);
+      border: 1.5px solid rgba(255, 255, 255, 0.48);
       color: #fff;
-      font-size: clamp(15px, 3vmin, 20px);
+      font-size: clamp(16px, 3vmin, 21px);
       display: grid;
       place-items: center;
-      cursor: pointer;
       pointer-events: none;
-      transition: background 0.08s, border-color 0.08s, transform 0.08s;
+      transition: background 0.06s, border-color 0.06s, transform 0.06s;
     }
-    .dp-up { top: 4%; left: 33.333%; border-radius: 10px 10px 4px 4px; }
-    .dp-down { bottom: 4%; left: 33.333%; border-radius: 4px 4px 10px 10px; }
-    .dp-left { top: 33.333%; left: 4%; border-radius: 10px 4px 4px 10px; }
-    .dp-right { top: 33.333%; right: 4%; border-radius: 4px 10px 10px 4px; }
+    .dp-up { top: 4%; left: 33.333%; border-radius: 11px 11px 4px 4px; }
+    .dp-down { bottom: 4%; left: 33.333%; border-radius: 4px 4px 11px 11px; }
+    .dp-left { top: 33.333%; left: 4%; border-radius: 11px 4px 4px 11px; }
+    .dp-right { top: 33.333%; right: 4%; border-radius: 4px 11px 11px 4px; }
     .dp-center {
       position: absolute;
       top: 33.333%; left: 33.333%;
       width: 33.333%; height: 33.333%;
-      background: rgba(18, 36, 80, 0.78);
+      background: rgba(18, 36, 80, 0.82);
       border-radius: 4px;
       pointer-events: none;
       display: grid;
@@ -133,10 +145,10 @@
       background: rgba(255, 255, 255, 0.28);
     }
     .dp-btn.pressed {
-      background: rgba(86, 168, 255, 0.88);
+      background: rgba(86, 168, 255, 0.94);
       border-color: #fff;
       transform: scale(0.95);
-      box-shadow: 0 0 14px rgba(124, 196, 255, 0.75);
+      box-shadow: 0 0 16px rgba(124, 196, 255, 0.8);
     }
 
     /* Botão START central inferior */
@@ -149,44 +161,46 @@
       align-items: center;
       gap: 10px;
       pointer-events: auto;
+      touch-action: none;
     }
     .sys-btn {
-      min-width: 82px;
-      height: 36px;
-      padding: 0 14px;
+      min-width: 92px;
+      height: 38px;
+      padding: 0 16px;
       border-radius: 6px;
-      border: 1.5px solid rgba(255, 255, 255, 0.56);
-      background: rgba(12, 22, 48, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.58);
+      background: rgba(14, 26, 56, 0.84);
       color: #fff;
       font-size: 12px;
       font-weight: 700;
       letter-spacing: 0.08em;
       cursor: pointer;
       touch-action: none;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-      transition: background 0.08s, transform 0.08s;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: background 0.06s, transform 0.06s;
     }
-    .sys-btn.pressed, .sys-btn:active {
-      background: rgba(220, 48, 60, 0.85);
+    .sys-btn.pressed {
+      background: rgba(224, 48, 62, 0.92);
       border-color: #fff;
-      transform: scale(0.95);
+      transform: scale(0.94);
     }
 
-    /* Controles de câmera (WASD) compactos no lado superior/direito acima dos botões */
+    /* Controles de câmera (WASD / C-Buttons) */
     .cam-area {
       position: absolute;
       right: max(18px, env(safe-area-inset-right));
-      bottom: calc(max(24px, env(safe-area-inset-bottom)) + clamp(152px, 26vmin, 194px));
+      bottom: calc(max(24px, env(safe-area-inset-bottom)) + clamp(154px, 26vmin, 196px));
       display: grid;
-      grid-template-columns: repeat(3, 34px);
-      grid-template-rows: repeat(2, 32px);
-      gap: 4px;
+      grid-template-columns: repeat(3, 36px);
+      grid-template-rows: repeat(2, 34px);
+      gap: 5px;
       pointer-events: auto;
+      touch-action: none;
     }
     .cam-btn {
-      background: rgba(180, 138, 12, 0.56);
-      border: 1.5px solid rgba(255, 230, 120, 0.65);
-      border-radius: 6px;
+      background: rgba(196, 148, 16, 0.68);
+      border: 1.5px solid rgba(255, 232, 130, 0.72);
+      border-radius: 7px;
       color: #fff;
       font-size: 11px;
       font-weight: 700;
@@ -194,34 +208,34 @@
       place-items: center;
       cursor: pointer;
       touch-action: none;
-      transition: background 0.08s, transform 0.08s;
+      transition: background 0.06s, transform 0.06s;
     }
     .cam-btn.cu { grid-column: 2; grid-row: 1; }
     .cam-btn.cl { grid-column: 1; grid-row: 2; }
     .cam-btn.cd { grid-column: 2; grid-row: 2; }
     .cam-btn.cr { grid-column: 3; grid-row: 2; }
     .cam-btn.pressed {
-      background: rgba(240, 190, 24, 0.92);
+      background: rgba(248, 198, 28, 0.96);
       border-color: #fff;
       color: #111;
-      transform: scale(0.94);
+      transform: scale(0.93);
     }
 
-    /* Botões de Ação (A/X Pular, B/C Bater, Z/Espaço Agachar) */
+    /* Botões de Ação (A/X Pular, B/C Ação, Z/Espaço Agachar) */
     .action-area {
       position: absolute;
       bottom: max(18px, env(safe-area-inset-bottom));
       right: max(18px, env(safe-area-inset-right));
-      width: clamp(146px, 25vmin, 186px);
-      height: clamp(142px, 24vmin, 180px);
+      width: clamp(148px, 26vmin, 188px);
+      height: clamp(146px, 25vmin, 184px);
       pointer-events: none;
     }
     .act-btn {
       position: absolute;
-      width: clamp(50px, 8.6vmin, 62px);
-      height: clamp(50px, 8.6vmin, 62px);
+      width: clamp(54px, 9.2vmin, 66px);
+      height: clamp(54px, 9.2vmin, 66px);
       border-radius: 50%;
-      border: 2px solid rgba(255, 255, 255, 0.85);
+      border: 2px solid rgba(255, 255, 255, 0.88);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -231,23 +245,111 @@
       cursor: pointer;
       pointer-events: auto;
       touch-action: none;
-      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.55);
-      transition: transform 0.08s, filter 0.08s, box-shadow 0.08s;
+      box-shadow: 0 5px 18px rgba(0, 0, 0, 0.56);
+      transition: transform 0.06s, filter 0.06s, box-shadow 0.06s;
     }
-    .act-btn strong { font-size: clamp(14px, 2.4vmin, 17px); font-weight: 800; }
-    .act-btn span { font-size: 9px; font-weight: 600; opacity: 0.88; letter-spacing: 0.02em; }
+    .act-btn strong { font-size: clamp(15px, 2.5vmin, 18px); font-weight: 800; pointer-events: none; }
+    .act-btn span { font-size: 9px; font-weight: 600; opacity: 0.9; letter-spacing: 0.02em; pointer-events: none; }
     .act-btn.pressed {
       transform: scale(0.92);
-      filter: brightness(1.28);
-      box-shadow: 0 0 18px rgba(255, 255, 255, 0.75);
+      filter: brightness(1.3);
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.82);
     }
 
     /* X = Jump (88) */
-    .act-jump { bottom: 4%; left: 34%; background: rgba(24, 128, 224, 0.78); }
+    .act-jump { bottom: 3%; left: 32%; background: rgba(24, 128, 224, 0.84); }
     /* C = Attack/Grab (67) */
-    .act-attack { top: 28%; left: 2%; background: rgba(28, 168, 92, 0.78); }
+    .act-attack { top: 27%; left: 2%; background: rgba(28, 168, 92, 0.84); }
     /* Space = Crouch / Z (32) */
-    .act-crouch { top: 4%; right: 8%; background: rgba(208, 46, 62, 0.78); }
+    .act-crouch { top: 3%; right: 6%; background: rgba(208, 46, 62, 0.84); }
+
+    /* Modo retrato em celular: tela 4:3 nítida em cima + deck PS4 dedicado embaixo (zero sobreposição!) */
+    @media (orientation: portrait) and (max-width: 720px) {
+      #game-container {
+        flex-direction: column;
+        justify-content: flex-start;
+        background: linear-gradient(180deg, #02050e 0%, #07122b 58%, #030712 100%);
+      }
+      iframe#smframe {
+        width: 100vw;
+        height: auto;
+        aspect-ratio: 4 / 3;
+        margin-top: max(54px, calc(env(safe-area-inset-top) + 46px));
+        flex: 0 0 auto;
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+      }
+      body.pad-hidden #game-container {
+        justify-content: center;
+      }
+      body.pad-hidden iframe#smframe {
+        margin-top: 0;
+      }
+      #touch-pad {
+        top: calc(max(54px, calc(env(safe-area-inset-top) + 46px)) + 75vw);
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(180deg, rgba(6, 14, 34, 0.96) 0%, #03060f 100%);
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        pointer-events: auto;
+      }
+      .center-area {
+        top: 18px;
+        bottom: auto;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+      .cam-area {
+        top: 16px;
+        bottom: auto;
+        right: max(18px, env(safe-area-inset-right));
+        grid-template-columns: repeat(3, 34px);
+        grid-template-rows: repeat(2, 32px);
+      }
+      .dpad-area {
+        left: max(16px, env(safe-area-inset-left));
+        bottom: max(30px, calc(env(safe-area-inset-bottom) + 18px));
+        width: clamp(148px, 41vw, 178px);
+        height: clamp(148px, 41vw, 178px);
+      }
+      .action-area {
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px));
+        width: clamp(156px, 43vw, 186px);
+        height: clamp(152px, 42vw, 182px);
+      }
+      .act-btn {
+        width: clamp(58px, 16vw, 68px);
+        height: clamp(58px, 16vw, 68px);
+      }
+    }
+
+    /* Landscape compacto em celular: mantém botões seguros longe do centro */
+    @media (orientation: landscape) and (max-height: 460px) {
+      .dpad-area {
+        width: 132px; height: 132px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        left: max(14px, env(safe-area-inset-left));
+      }
+      .action-area {
+        width: 142px; height: 136px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        right: max(14px, env(safe-area-inset-right));
+      }
+      .act-btn {
+        width: 52px; height: 52px;
+      }
+      .cam-area {
+        bottom: auto;
+        top: max(54px, calc(env(safe-area-inset-top) + 46px));
+        right: max(14px, env(safe-area-inset-right));
+        grid-template-columns: repeat(3, 30px);
+        grid-template-rows: repeat(2, 28px);
+      }
+      .center-area {
+        bottom: max(12px, env(safe-area-inset-bottom));
+      }
+    }
   </style>
 </head>
 <body>
@@ -255,7 +357,7 @@
     <iframe
       id="smframe"
       src="../assets/aistudio/sm-64_409eec6f.html"
-      allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+      allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
       title="Super Mario 64"
     ></iframe>
   </div>
@@ -335,12 +437,17 @@
         camRight: { key: 'd', code: 'KeyD', keyCode: 68, which: 68 },
       };
 
+      const MIN_TAP_MS = 95;
+      const DPAD_DIRS = ['up', 'down', 'left', 'right'];
       const heldActions = new Set();
+      const pressedAt = new Map();
+      const releaseTimers = new Map();
       const STORAGE_KEY = 'ps_sm64_pad_visible';
       let padVisible = localStorage.getItem(STORAGE_KEY) !== '0';
 
       function syncPadVisibility() {
         touchPad.classList.toggle('hidden', !padVisible);
+        document.body.classList.toggle('pad-hidden', !padVisible);
         toggleBtn.classList.toggle('is-active', padVisible);
         toggleBtn.setAttribute('aria-pressed', String(padVisible));
         toggleBtn.textContent = padVisible ? 'Controle: Visível' : 'Mostrar Controle';
@@ -354,33 +461,57 @@
         try {
           localStorage.setItem(STORAGE_KEY, padVisible ? '1' : '0');
         } catch {}
-        if (!padVisible) releaseAllActions();
+        if (!padVisible) releaseAllActions(true);
         syncPadVisibility();
-        ensureGameFocused();
+        focusGameOnce();
       });
 
-      function ensureGameFocused() {
+      function getGameContext() {
         try {
           const win = iframe.contentWindow;
           if (!win) return null;
           const doc = win.document;
-          const ov = doc.getElementById('overlay');
-          if (ov && getComputedStyle(ov).display !== 'none') {
-            if (typeof win.focusMain === 'function') {
-              win.focusMain();
-            } else {
-              ov.style.display = 'none';
-            }
-          }
-          win.focus();
           const canvas = doc.getElementById('canvas');
-          if (canvas && typeof canvas.focus === 'function') {
-            canvas.focus({ preventScroll: true });
-          }
           return { win, doc, canvas };
         } catch {
           return null;
         }
+      }
+
+      // Foca o emulador apenas no carregamento / troca de botão — NUNCA durante o toque ativo!
+      function focusGameOnce() {
+        const ctx = getGameContext();
+        if (!ctx) return null;
+        try {
+          const ov = ctx.doc.getElementById('overlay');
+          if (ov && getComputedStyle(ov).display !== 'none') {
+            if (typeof ctx.win.focusMain === 'function') {
+              ctx.win.focusMain();
+            } else {
+              ov.style.display = 'none';
+            }
+          }
+          ctx.win.focus();
+          if (ctx.canvas && typeof ctx.canvas.focus === 'function') {
+            ctx.canvas.focus({ preventScroll: true });
+          }
+        } catch {}
+        return ctx;
+      }
+
+      function unlockOverlayIfShown() {
+        const ctx = getGameContext();
+        if (!ctx) return;
+        try {
+          const ov = ctx.doc.getElementById('overlay');
+          if (ov && getComputedStyle(ov).display !== 'none') {
+            if (typeof ctx.win.focusMain === 'function') {
+              ctx.win.focusMain();
+            } else {
+              ov.style.display = 'none';
+            }
+          }
+        } catch {}
       }
 
       function buildKeyEvent(type, spec) {
@@ -402,11 +533,12 @@
         return ev;
       }
 
-      // Enviar evento único no canvas/documento do emulador com propagação até window
+      // Envia evento único sem roubar foco nem quebrar captura de toque no celular
       function dispatchSinglePropagatedKey(action, type) {
         const spec = KEY_SPECS[action];
         if (!spec) return;
-        const ctx = ensureGameFocused();
+        unlockOverlayIfShown();
+        const ctx = getGameContext();
         const ev = buildKeyEvent(type, spec);
         if (ctx) {
           const target = ctx.canvas || ctx.doc || ctx.win;
@@ -420,39 +552,79 @@
         } catch {}
       }
 
+      function setVisualPressed(action, active) {
+        document.querySelectorAll(`[data-action="${action}"]`).forEach((el) => {
+          el.classList.toggle('pressed', active);
+        });
+      }
+
       let hasMovedMario = false;
       let titleEnterSent = false;
 
-      function setActionPressed(action, active) {
+      function commitRelease(action) {
+        const pending = releaseTimers.get(action);
+        if (pending) {
+          clearTimeout(pending);
+          releaseTimers.delete(action);
+        }
+        if (!heldActions.has(action)) return;
+        heldActions.delete(action);
+        pressedAt.delete(action);
+        setVisualPressed(action, false);
+        dispatchSinglePropagatedKey(action, 'keyup');
+      }
+
+      function setActionPressed(action, active, immediate) {
         if (!action || !KEY_SPECS[action]) return;
-        if (active && (action === 'up' || action === 'down' || action === 'left' || action === 'right')) {
+        if (active && DPAD_DIRS.includes(action)) {
           hasMovedMario = true;
         }
         if (active && action === 'start') {
           titleEnterSent = true;
         }
-        const currentlyHeld = heldActions.has(action);
-        if (active && !currentlyHeld) {
-          heldActions.add(action);
-          document.querySelectorAll(`[data-action="${action}"]`).forEach((el) => el.classList.add('pressed'));
-          dispatchSinglePropagatedKey(action, 'keydown');
-        } else if (!active && currentlyHeld) {
-          heldActions.delete(action);
-          document.querySelectorAll(`[data-action="${action}"]`).forEach((el) => el.classList.remove('pressed'));
-          dispatchSinglePropagatedKey(action, 'keyup');
+
+        if (active) {
+          const pending = releaseTimers.get(action);
+          if (pending) {
+            clearTimeout(pending);
+            releaseTimers.delete(action);
+          }
+          if (!heldActions.has(action)) {
+            heldActions.add(action);
+            pressedAt.set(action, performance.now());
+            setVisualPressed(action, true);
+            dispatchSinglePropagatedKey(action, 'keydown');
+          }
+          return;
+        }
+
+        if (!heldActions.has(action)) return;
+        if (immediate) {
+          commitRelease(action);
+          return;
+        }
+
+        // Garante duração mínima para o loop de 30fps do SM64 nunca perder toques rápidos
+        const elapsed = performance.now() - (pressedAt.get(action) || 0);
+        const remaining = MIN_TAP_MS - elapsed;
+        if (remaining <= 0) {
+          commitRelease(action);
+        } else if (!releaseTimers.has(action)) {
+          const t = setTimeout(() => commitRelease(action), remaining);
+          releaseTimers.set(action, t);
         }
       }
 
-      function releaseAllActions() {
+      function releaseAllActions(immediate) {
         for (const action of Array.from(heldActions)) {
-          setActionPressed(action, false);
+          setActionPressed(action, false, immediate);
         }
       }
 
       // Suporte ao controle do Amazon Fire TV Stick / Android TV:
       // - Setas do controle (Arrow* / DPAD 19..22) -> mover o Mario
       // - Botão do meio (Enter / Select / DPAD_CENTER 13 / 23) -> pular (tecla X)
-      // - Botão Play/Pause (179) -> Start (opcional)
+      // - Botão Play/Pause (179) -> Start
       function resolveFireStickAction(key, keyCode) {
         if (key === 'ArrowUp' || key === 'Up' || keyCode === 38 || keyCode === 19) return 'up';
         if (key === 'ArrowDown' || key === 'Down' || keyCode === 40 || keyCode === 20) return 'down';
@@ -482,10 +654,10 @@
           titleEnterSent = true;
           setTimeout(() => {
             dispatchSinglePropagatedKey('start', 'keydown');
-            setTimeout(() => dispatchSinglePropagatedKey('start', 'keyup'), 90);
+            setTimeout(() => dispatchSinglePropagatedKey('start', 'keyup'), 110);
           }, 160);
         }
-        setActionPressed(action, isDown);
+        setActionPressed(action, isDown, false);
         return true;
       }
 
@@ -516,21 +688,21 @@
       // Auto-desbloquear tela inicial do emulador quando o iframe carregar
       iframe.addEventListener('load', () => {
         setTimeout(() => {
-          ensureGameFocused();
+          focusGameOnce();
           bindInnerRemoteListeners();
         }, 450);
       });
 
-      // D-pad contínuo por coordenadas (permite deslizar entre direções e diagonais)
+      // D-pad contínuo por coordenadas (toque real multi-touch + mouse)
+      let dpadTouchId = null;
       let dpadPointerId = null;
-      const DPAD_DIRS = ['up', 'down', 'left', 'right'];
 
       function resolveDpadFromPoint(clientX, clientY) {
         const r = dpadArea.getBoundingClientRect();
         if (!r.width || !r.height) return [];
         const nx = ((clientX - r.left) / r.width) * 2 - 1;
         const ny = ((clientY - r.top) / r.height) * 2 - 1;
-        const deadzone = 0.24;
+        const deadzone = 0.22;
         if (Math.hypot(nx, ny) < deadzone) return [];
         const next = [];
         if (ny <= -deadzone) next.push('up');
@@ -540,65 +712,165 @@
         return next;
       }
 
-      function applyDpadDirections(dirs) {
+      function applyDpadDirections(dirs, immediate) {
         for (const d of DPAD_DIRS) {
-          setActionPressed(d, dirs.includes(d));
+          setActionPressed(d, dirs.includes(d), immediate);
         }
       }
 
+      dpadArea.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (dpadTouchId !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        dpadTouchId = t.identifier;
+        applyDpadDirections(resolveDpadFromPoint(t.clientX, t.clientY), false);
+      }, { passive: false });
+
+      dpadArea.addEventListener('touchmove', (e) => {
+        if (dpadTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === dpadTouchId) {
+            e.preventDefault();
+            applyDpadDirections(resolveDpadFromPoint(t.clientX, t.clientY), true);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      function endDpadTouch(e) {
+        if (dpadTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === dpadTouchId) {
+            e.preventDefault();
+            dpadTouchId = null;
+            applyDpadDirections([], false);
+            break;
+          }
+        }
+      }
+      dpadArea.addEventListener('touchend', endDpadTouch, { passive: false });
+      dpadArea.addEventListener('touchcancel', endDpadTouch, { passive: false });
+
+      // Mouse / stylus no desktop (ignora pointerType === 'touch' para evitar disparo duplo)
       dpadArea.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
         e.preventDefault();
         dpadPointerId = e.pointerId;
         try { dpadArea.setPointerCapture(e.pointerId); } catch {}
-        applyDpadDirections(resolveDpadFromPoint(e.clientX, e.clientY));
+        applyDpadDirections(resolveDpadFromPoint(e.clientX, e.clientY), false);
       });
 
       dpadArea.addEventListener('pointermove', (e) => {
-        if (dpadPointerId !== e.pointerId) return;
+        if (e.pointerType === 'touch' || dpadPointerId !== e.pointerId) return;
         e.preventDefault();
-        applyDpadDirections(resolveDpadFromPoint(e.clientX, e.clientY));
+        applyDpadDirections(resolveDpadFromPoint(e.clientX, e.clientY), true);
       });
 
-      function endDpad(e) {
-        if (dpadPointerId !== e.pointerId) return;
+      function endDpadPointer(e) {
+        if (e.pointerType === 'touch' || dpadPointerId !== e.pointerId) return;
         dpadPointerId = null;
-        applyDpadDirections([]);
+        applyDpadDirections([], false);
       }
-      dpadArea.addEventListener('pointerup', endDpad);
-      dpadArea.addEventListener('pointercancel', endDpad);
-      dpadArea.addEventListener('lostpointercapture', () => {
+      dpadArea.addEventListener('pointerup', endDpadPointer);
+      dpadArea.addEventListener('pointercancel', endDpadPointer);
+      dpadArea.addEventListener('lostpointercapture', (e) => {
+        if (dpadTouchId !== null || dpadPointerId !== e.pointerId) return;
         dpadPointerId = null;
-        applyDpadDirections([]);
+        applyDpadDirections([], false);
       });
 
-      // Botões individuais (Ação, Câmera, Start) com suporte multi-toque e mouse
+      // Botões individuais (Ação, Câmera, Start) com multi-toque independente real
+      const activeBtnTouches = new Map();
       const buttonPointerMap = new Map();
+
+      function syncActionFromSources(action) {
+        for (const a of activeBtnTouches.values()) {
+          if (a === action) return true;
+        }
+        for (const a of buttonPointerMap.values()) {
+          if (a === action) return true;
+        }
+        return false;
+      }
+
       document.querySelectorAll('[data-action]').forEach((btn) => {
         const action = btn.getAttribute('data-action');
         if (DPAD_DIRS.includes(action)) return;
+
+        btn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            activeBtnTouches.set(e.changedTouches[i].identifier, action);
+          }
+          setActionPressed(action, true, false);
+        }, { passive: false });
+
+        const endTouch = (e) => {
+          let changed = false;
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const id = e.changedTouches[i].identifier;
+            if (activeBtnTouches.has(id)) {
+              activeBtnTouches.delete(id);
+              changed = true;
+            }
+          }
+          if (changed) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!syncActionFromSources(action)) {
+              setActionPressed(action, false, false);
+            }
+          }
+        };
+        btn.addEventListener('touchend', endTouch, { passive: false });
+        btn.addEventListener('touchcancel', endTouch, { passive: false });
+
         btn.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'touch') return;
           e.preventDefault();
           e.stopPropagation();
           buttonPointerMap.set(e.pointerId, action);
           try { btn.setPointerCapture(e.pointerId); } catch {}
-          setActionPressed(action, true);
+          setActionPressed(action, true, false);
         });
         const releaseBtn = (e) => {
+          if (e.pointerType === 'touch') return;
           const bound = buttonPointerMap.get(e.pointerId);
           if (!bound) return;
           buttonPointerMap.delete(e.pointerId);
-          setActionPressed(bound, false);
+          if (!syncActionFromSources(bound)) {
+            setActionPressed(bound, false, false);
+          }
         };
         btn.addEventListener('pointerup', releaseBtn);
         btn.addEventListener('pointercancel', releaseBtn);
-        btn.addEventListener('lostpointercapture', () => {
-          setActionPressed(action, false);
+        btn.addEventListener('lostpointercapture', (e) => {
+          const bound = buttonPointerMap.get(e.pointerId);
+          if (!bound) return;
+          buttonPointerMap.delete(e.pointerId);
+          if (!syncActionFromSources(bound)) {
+            setActionPressed(bound, false, false);
+          }
         });
       });
 
-      window.addEventListener('blur', releaseAllActions);
+      // Segurança: libera apenas se perder aba ou janela
+      window.addEventListener('blur', () => {
+        if (activeBtnTouches.size === 0 && dpadTouchId === null) {
+          releaseAllActions(true);
+        }
+      });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) releaseAllActions();
+        if (document.hidden) {
+          dpadTouchId = null;
+          dpadPointerId = null;
+          activeBtnTouches.clear();
+          buttonPointerMap.clear();
+          releaseAllActions(true);
+        }
       });
     })();
   </script>

@@ -26,12 +26,16 @@
       width: 100vw; height: 100vh;
       width: 100vw; height: 100dvh;
       position: relative;
+      z-index: 1;
+      isolation: isolate;
       background: #000;
       display: flex;
       align-items: center;
       justify-content: center;
     }
     iframe#smframe {
+      position: relative;
+      z-index: 1;
       width: 100%; height: 100%;
       border: 0; display: block;
       background: #000;
@@ -48,6 +52,8 @@
       align-items: center;
       gap: 8px;
       pointer-events: auto;
+      transform: translate3d(0, 0, 0);
+      -webkit-transform: translate3d(0, 0, 0);
     }
     .toolbar-btn {
       height: 34px;
@@ -86,6 +92,8 @@
       z-index: 10000;
       display: block;
       transition: opacity 0.16s ease;
+      transform: translate3d(0, 0, 0);
+      -webkit-transform: translate3d(0, 0, 0);
     }
     #touch-pad.hidden {
       opacity: 0;
@@ -363,7 +371,7 @@
     <iframe
       id="smframe"
       src="../assets/aistudio/sm-64_409eec6f.html"
-      allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
+      allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
       title="Super Mario 64"
     ></iframe>
   </div>

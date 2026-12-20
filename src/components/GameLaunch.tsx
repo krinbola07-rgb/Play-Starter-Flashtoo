@@ -235,7 +235,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               srcDoc={buildEmulatorSrcdoc(game.rom, game.core, game.name)}
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               referrerPolicy="no-referrer"
-              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+              allow="gamepad; autoplay; accelerometer; gyroscope"
             />
           ) : game.swf ? (
             <iframe
@@ -244,7 +244,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               srcDoc={buildRuffleSrcdoc(game.swf)}
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               referrerPolicy="no-referrer"
-              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+              allow="gamepad; autoplay; accelerometer; gyroscope"
             />
           ) : game.htmlContent ? (
             <iframe
@@ -253,7 +253,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               srcDoc={injectSafeUgcCsp(game.htmlContent)}
               sandbox="allow-scripts allow-pointer-lock"
               referrerPolicy="no-referrer"
-              allow="fullscreen; gamepad"
+              allow="gamepad"
             />
           ) : (
             <iframe
@@ -264,7 +264,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               src={game.url || 'about:blank'}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
+              allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
               onLoad={() => {
                 const isCoarse =
                   typeof window !== 'undefined' &&
@@ -315,7 +315,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               tabIndex={-1}
               className={`ps-pull-tab${showTapHint ? ' hint' : ''}${readyToExit ? ' ready' : ''}`}
               aria-label="Puxe até o fim para sair do jogo"
-              style={{ transform: `translateX(-50%) translateY(${pullPx}px)` }}
+              style={{ transform: `translate3d(-50%, ${pullPx}px, 0)` }}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerEnd}

@@ -76,7 +76,12 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
       setPullProgress(0);
       setDragging(false);
       setShowTapHint(false);
+      const isCoarsePointer =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches;
       const t = setTimeout(() => {
+        if (isCoarsePointer) return;
         try {
           frameRef.current?.focus();
           frameRef.current?.contentWindow?.focus();
@@ -254,12 +259,18 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
             <iframe
               ref={frameRef}
               id="frame"
+              tabIndex={0}
               title={game.name}
               src={game.url || 'about:blank'}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
-              referrerPolicy="no-referrer"
-              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
               onLoad={() => {
+                const isCoarse =
+                  typeof window !== 'undefined' &&
+                  typeof window.matchMedia === 'function' &&
+                  window.matchMedia('(pointer: coarse)').matches;
+                if (isCoarse) return;
                 try {
                   frameRef.current?.focus();
                   frameRef.current?.contentWindow?.focus();

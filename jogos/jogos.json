@@ -9,24 +9,28 @@
     "name": "GTA: Vice City",
     "desc": "Aventura em mundo aberto 3D na cidade neon de Vice City com carros, missões, rádio e controles completos de toque.",
     "c1": "#e83e8c",
-    "c2": "#1c0b3b"
+    "c2": "#1c0b3b",
+    "url": "https://gtavc.projetoescola.com/"
   },
   "Zelda Ocarina of Time": {
     "name": "Zelda: Ocarina of Time",
     "desc": "Viva a lendária jornada 3D em Hyrule via WebGL (Ship of Harkinian) com analógico virtual e botões touch na tela.",
     "c1": "#1fa855",
-    "c2": "#0a291a"
+    "c2": "#0a291a",
+    "url": "https://andrewnakas.github.io/oot-cleanroom/"
   },
   "The Simpsons Hit and Run": {
     "name": "The Simpsons: Hit & Run",
     "desc": "Dirija por Springfield em 3D com toda a família Simpson neste clássico de ação e perseguição direto no navegador.",
     "c1": "#e6a817",
-    "c2": "#2c170b"
+    "c2": "#2c170b",
+    "url": "https://vheissu.github.io/hit-and-run-web/"
   },
   "Minecraft PE": {
     "name": "Minecraft PE",
     "desc": "Construa, mine e explore mundos infinitos em blocos 3D com a edição portátil otimizada e controles touch nativos.",
     "c1": "#4e9a2e",
-    "c2": "#162e11"
+    "c2": "#162e11",
+    "url": "https://rgc.zone/ports/minecraft061/index.html"
   }
 }

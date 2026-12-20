@@ -14,6 +14,7 @@ export interface GameMetadataOverride {
   c1?: string;
   c2?: string;
   core?: string;
+  url?: string;
 }
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
@@ -128,6 +129,19 @@ function lookupOverride(
   return {};
 }
 
+function resolveSafeExternalUrl(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!/^https:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
 function matchGameAssetsInternal(
   gameEntries: Array<string | GameFolderEntry>,
   coverFiles: string[],
@@ -236,6 +250,11 @@ function matchGameAssetsInternal(
       const detected = detectEmulatorCore(entry.name, override.core);
       core = detected?.core || 'arcade';
       platformLabel = detected?.label || 'Emulador';
+    } else if (kind === 'html') {
+      const safeExternalUrl = resolveSafeExternalUrl(override.url);
+      if (safeExternalUrl) {
+        url = safeExternalUrl;
+      }
     }
 
     const idSeed = parentFolders.length > 0 ? `${parentFolders.join('/')}/${entry.name}` : entry.name;

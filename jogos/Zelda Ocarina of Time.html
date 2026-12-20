@@ -14,7 +14,7 @@
       overflow: hidden;
       -webkit-user-select: none;
       user-select: none;
-      touch-action: manipulation;
+      touch-action: auto;
     }
     #loader {
       position: fixed;
@@ -47,6 +47,7 @@
       display: block;
       background: transparent;
       z-index: 2;
+      touch-action: auto;
     }
   </style>
 </head>
@@ -59,9 +60,8 @@
   <iframe
     id="game-frame"
     src="https://andrewnakas.github.io/oot-cleanroom/"
-    allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated"
-    allowfullscreen
-    referrerpolicy="no-referrer"
+    allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
+    referrerpolicy="strict-origin-when-cross-origin"
     title="The Legend of Zelda: Ocarina of Time"
   ></iframe>
   <script>
@@ -69,7 +69,9 @@
     const loader = document.getElementById('loader');
     frame.addEventListener('load', () => {
       loader.classList.add('hidden');
-      try { frame.focus(); } catch {}
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        try { frame.focus(); } catch {}
+      }
     });
   </script>
 </body>

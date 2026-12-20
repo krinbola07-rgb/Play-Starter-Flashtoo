@@ -158,3 +158,33 @@ test('supports multi-game folders without index.html as folder entries with nest
   assert.equal(kart.desc, 'Corridas em karts em pistas dinâmicas.');
 });
 
+test('supports safe https:// url override for html games and ignores unsafe schemes', () => {
+  const games = matchGameAssets(
+    ['DirectGame.html', 'UnsafeJs.html', 'InsecureHttp.html'],
+    [],
+    [],
+    {
+      DirectGame: {
+        url: ' https://example.com/game/ ',
+      },
+      UnsafeJs: {
+        url: 'javascript:alert(1)',
+      },
+      InsecureHttp: {
+        url: 'http://example.com/game/',
+      },
+    }
+  );
+
+  const direct = games.find((g) => g.baseName === 'DirectGame');
+  assert.ok(direct);
+  assert.equal(direct.url, 'https://example.com/game/');
+
+  const unsafe = games.find((g) => g.baseName === 'UnsafeJs');
+  assert.ok(unsafe);
+  assert.equal(unsafe.url, 'jogos/UnsafeJs.html');
+
+  const insecure = games.find((g) => g.baseName === 'InsecureHttp');
+  assert.ok(insecure);
+  assert.equal(insecure.url, 'jogos/InsecureHttp.html');
+});

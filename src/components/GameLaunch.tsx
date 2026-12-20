@@ -67,6 +67,8 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
   const exitedRef = useRef(false);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+
   useEffect(() => {
     if (playOpen && !playClosing) {
       exitedRef.current = false;
@@ -74,6 +76,18 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
       setPullProgress(0);
       setDragging(false);
       setShowTapHint(false);
+      const t = setTimeout(() => {
+        try {
+          frameRef.current?.focus();
+          frameRef.current?.contentWindow?.focus();
+        } catch {
+          // cross-origin iframes reject contentWindow.focus on some engines
+        }
+      }, 120);
+      return () => {
+        clearTimeout(t);
+        if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      };
     }
     return () => {
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
@@ -238,12 +252,21 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
             />
           ) : (
             <iframe
+              ref={frameRef}
               id="frame"
               title={game.name}
               src={game.url || 'about:blank'}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
               referrerPolicy="no-referrer"
               allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+              onLoad={() => {
+                try {
+                  frameRef.current?.focus();
+                  frameRef.current?.contentWindow?.focus();
+                } catch {
+                  // ignore
+                }
+              }}
             />
           )}
 
@@ -278,6 +301,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
             <button
               type="button"
               id="psfloat"
+              tabIndex={-1}
               className={`ps-pull-tab${showTapHint ? ' hint' : ''}${readyToExit ? ' ready' : ''}`}
               aria-label="Puxe até o fim para sair do jogo"
               style={{ transform: `translateX(-50%) translateY(${pullPx}px)` }}

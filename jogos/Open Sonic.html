@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Open Sonic</title>
+  <link rel="stylesheet" href="../assets/ports/_shared/ps-touchpad.css" />
+</head>
+<body>
+  <div id="game-container">
+    <iframe
+      id="game-frame"
+      src="../assets/ports/opensonic/index.html"
+      allow="fullscreen; gamepad; autoplay; accelerometer; gyroscope"
+      title="Open Sonic"
+    ></iframe>
+  </div>
+  <script src="../assets/ports/_shared/ps-touchpad.js"></script>
+  <script>
+    window.initPsTouchPad({
+      id: 'opensonic',
+      title: 'Open Sonic',
+      bindings: {
+        a: { key: ' ', code: 'Space', keyCode: 32, which: 32, alsoWindow: true },
+        b: { key: 'Control', code: 'ControlLeft', keyCode: 17, which: 17, alsoWindow: true },
+        start: { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, alsoWindow: true },
+      },
+      buttons: [
+        { action: 'a', badge: 'A', label: 'Pular', slot: 'act-a' },
+        { action: 'b', badge: 'B', label: 'Trocar', slot: 'act-b' },
+      ],
+    });
+  </script>
+</body>
+</html>

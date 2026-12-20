@@ -182,3 +182,27 @@ export function formatRelativeTimePt(timestampMs: number, nowMs = Date.now()): s
   if (diffDay < 30) return `${diffDay} d`;
   return new Date(timestampMs).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
+
+export function buildNotificationVersionKey(item: NotificationItem): string {
+  const ts = item.updatedAtMs || item.createdAtMs || 0;
+  return `${ts}|${item.messagePreview || ''}|${item.recentMessages?.length ?? 0}`;
+}
+
+export function findFreshNotification(
+  items: NotificationItem[],
+  seenVersions: Map<string, string>
+): NotificationItem | null {
+  const sorted = [...items].sort(
+    (a, b) => (b.updatedAtMs || b.createdAtMs || 0) - (a.updatedAtMs || a.createdAtMs || 0)
+  );
+  for (const item of sorted) {
+    if (item.read) continue;
+    const prev = seenVersions.get(item.id);
+    const cur = buildNotificationVersionKey(item);
+    if (prev !== cur) {
+      return item;
+    }
+  }
+  return null;
+}
+

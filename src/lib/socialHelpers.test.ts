@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildChatId,
+  buildNotificationVersionKey,
+  findFreshNotification,
   formatBadgeCount,
   formatProfileViewHeadline,
   formatRelativeTimePt,
@@ -141,4 +143,51 @@ test('groups multiple message notifications from the same sender as 1 item with 
   assert.equal(grouped[1].read, false);
   assert.deepEqual(grouped[1].ids, ['m2', 'm1']);
   assert.deepEqual(grouped[1].recentMessages, ['Bora jogar Solara?', 'E aí?']);
+});
+
+test('findFreshNotification detects updates on deterministic message and profile_view IDs', () => {
+  const seen = new Map<string, string>();
+  const msg1: NotificationItem = {
+    id: 'msg_me_ana',
+    recipientUid: 'me',
+    actorUid: 'ana',
+    actorName: 'Ana',
+    type: 'message',
+    messagePreview: 'Oi!',
+    recentMessages: ['Oi!'],
+    chatId: 'ana_me',
+    read: false,
+    createdAtMs: 100,
+    updatedAtMs: 100,
+  };
+  seen.set(msg1.id, buildNotificationVersionKey(msg1));
+
+  assert.equal(findFreshNotification([msg1], seen), null);
+
+  const msg2: NotificationItem = {
+    ...msg1,
+    messagePreview: 'Vamos jogar?',
+    recentMessages: ['Vamos jogar?', 'Oi!'],
+    updatedAtMs: 200,
+  };
+  const fresh = findFreshNotification([msg2], seen);
+  assert.equal(fresh?.id, 'msg_me_ana');
+  assert.equal(fresh?.messagePreview, 'Vamos jogar?');
+
+  seen.set(msg2.id, buildNotificationVersionKey(msg2));
+  assert.equal(findFreshNotification([msg2], seen), null);
+
+  const pv: NotificationItem = {
+    id: 'pv_me_krin',
+    recipientUid: 'me',
+    actorUid: 'krin',
+    actorName: 'Krin',
+    type: 'profile_view',
+    messagePreview: '',
+    chatId: '',
+    read: false,
+    createdAtMs: 300,
+    updatedAtMs: 300,
+  };
+  assert.equal(findFreshNotification([msg2, pv], seen)?.type, 'profile_view');
 });

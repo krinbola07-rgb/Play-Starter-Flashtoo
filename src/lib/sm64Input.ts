@@ -64,3 +64,31 @@ export function resolveStickDirections(nx: number, ny: number, deadzone = 0.24):
   if (nx >= deadzone) dirs.push('right');
   return dirs;
 }
+
+/**
+ * Maps Amazon Fire TV Stick / Android TV remote D-pad and center/select keys
+ * into SM64 actions:
+ * - Directional pad (Arrow* or Android DPAD 19..22) -> move Mario
+ * - Center / Select button (Enter, NumpadEnter, Select, Accept, 13, 23) -> jump (X)
+ * - Remote Play/Pause (MediaPlayPause / 179) -> Start / Pause (Enter)
+ */
+export function resolveFireStickAction(key: string, keyCode: number): Sm64Action | null {
+  if (key === 'ArrowUp' || key === 'Up' || keyCode === 38 || keyCode === 19) return 'up';
+  if (key === 'ArrowDown' || key === 'Down' || keyCode === 40 || keyCode === 20) return 'down';
+  if (key === 'ArrowLeft' || key === 'Left' || keyCode === 37 || keyCode === 21) return 'left';
+  if (key === 'ArrowRight' || key === 'Right' || keyCode === 39 || keyCode === 22) return 'right';
+  if (
+    key === 'Enter' ||
+    key === 'NumpadEnter' ||
+    key === 'Select' ||
+    key === 'Accept' ||
+    keyCode === 13 ||
+    keyCode === 23
+  ) {
+    return 'jump';
+  }
+  if (key === 'MediaPlayPause' || keyCode === 179) {
+    return 'start';
+  }
+  return null;
+}

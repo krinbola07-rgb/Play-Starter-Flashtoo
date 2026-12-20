@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getSm64KeySpec, resolveStickDirections, SM64_KEY_BINDINGS } from './sm64Input';
+import {
+  getSm64KeySpec,
+  resolveFireStickAction,
+  resolveStickDirections,
+  SM64_KEY_BINDINGS,
+} from './sm64Input';
 
 test('SM64 key bindings match Emscripten SDL2 expectations', () => {
   assert.deepEqual(getSm64KeySpec('up'), {
@@ -27,4 +32,20 @@ test('resolveStickDirections respects deadzone and 8-way diagonals', () => {
   assert.deepEqual(resolveStickDirections(0.8, 0), ['right']);
   assert.deepEqual(resolveStickDirections(-0.7, -0.7), ['up', 'left']);
   assert.deepEqual(resolveStickDirections(0.5, 0.9), ['down', 'right']);
+});
+
+test('resolveFireStickAction maps Fire TV D-pad to move and center button to jump', () => {
+  assert.equal(resolveFireStickAction('ArrowUp', 38), 'up');
+  assert.equal(resolveFireStickAction('Unidentified', 19), 'up');
+  assert.equal(resolveFireStickAction('ArrowDown', 40), 'down');
+  assert.equal(resolveFireStickAction('Unidentified', 20), 'down');
+  assert.equal(resolveFireStickAction('ArrowLeft', 37), 'left');
+  assert.equal(resolveFireStickAction('Unidentified', 21), 'left');
+  assert.equal(resolveFireStickAction('ArrowRight', 39), 'right');
+  assert.equal(resolveFireStickAction('Unidentified', 22), 'right');
+  assert.equal(resolveFireStickAction('Enter', 13), 'jump');
+  assert.equal(resolveFireStickAction('Select', 23), 'jump');
+  assert.equal(resolveFireStickAction('NumpadEnter', 13), 'jump');
+  assert.equal(resolveFireStickAction('MediaPlayPause', 179), 'start');
+  assert.equal(resolveFireStickAction('Escape', 27), null);
 });

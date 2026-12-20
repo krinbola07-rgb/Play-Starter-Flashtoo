@@ -264,6 +264,7 @@
     <button
       id="toggle-pad"
       type="button"
+      tabindex="-1"
       class="toolbar-btn is-active"
       aria-pressed="true"
       title="Mostrar ou ocultar o gamepad na tela"
@@ -283,28 +284,29 @@
     </div>
 
     <div class="center-area">
-      <button type="button" class="sys-btn" data-action="start" aria-label="Start (Enter)">
+      <button type="button" tabindex="-1" class="sys-btn" data-action="start" aria-label="Start (Enter)">
         START
       </button>
     </div>
 
     <div class="cam-area" aria-label="Controles de câmera">
-      <button type="button" class="cam-btn cu" data-action="camUp" aria-label="Câmera cima (W)">W</button>
-      <button type="button" class="cam-btn cl" data-action="camLeft" aria-label="Câmera esquerda (A)">A</button>
-      <button type="button" class="cam-btn cd" data-action="camDown" aria-label="Câmera baixo (S)">S</button>
-      <button type="button" class="cam-btn cr" data-action="camRight" aria-label="Câmera direita (D)">D</button>
+      <button type="button" tabindex="-1" class="cam-btn cu" data-action="camUp" aria-label="Câmera cima (W)">W</button>
+      <button type="button" tabindex="-1" class="cam-btn cl" data-action="camLeft" aria-label="Câmera esquerda (A)">A</button>
+      <div style="display:none"></div>
+      <button type="button" tabindex="-1" class="cam-btn cd" data-action="camDown" aria-label="Câmera baixo (S)">S</button>
+      <button type="button" tabindex="-1" class="cam-btn cr" data-action="camRight" aria-label="Câmera direita (D)">D</button>
     </div>
 
     <div class="action-area" aria-label="Botões de ação">
-      <button type="button" class="act-btn act-jump" data-action="jump" aria-label="Pular (Tecla X)">
+      <button type="button" tabindex="-1" class="act-btn act-jump" data-action="jump" aria-label="Pular (Tecla X)">
         <strong>A</strong>
         <span>Pular · X</span>
       </button>
-      <button type="button" class="act-btn act-attack" data-action="attack" aria-label="Bater ou pegar (Tecla C)">
+      <button type="button" tabindex="-1" class="act-btn act-attack" data-action="attack" aria-label="Bater ou pegar (Tecla C)">
         <strong>B</strong>
         <span>Ação · C</span>
       </button>
-      <button type="button" class="act-btn act-crouch" data-action="crouch" aria-label="Agachar (Espaço)">
+      <button type="button" tabindex="-1" class="act-btn act-crouch" data-action="crouch" aria-label="Agachar (Espaço)">
         <strong>Z</strong>
         <span>Agachar</span>
       </button>
@@ -395,6 +397,7 @@
           Object.defineProperty(ev, 'keyCode', { get: () => spec.keyCode });
           Object.defineProperty(ev, 'which', { get: () => spec.which });
           Object.defineProperty(ev, 'charCode', { get: () => (type === 'keypress' ? spec.keyCode : 0) });
+          Object.defineProperty(ev, '__psTouch', { value: 1 });
         } catch {}
         return ev;
       }
@@ -417,8 +420,17 @@
         } catch {}
       }
 
+      let hasMovedMario = false;
+      let titleEnterSent = false;
+
       function setActionPressed(action, active) {
         if (!action || !KEY_SPECS[action]) return;
+        if (active && (action === 'up' || action === 'down' || action === 'left' || action === 'right')) {
+          hasMovedMario = true;
+        }
+        if (active && action === 'start') {
+          titleEnterSent = true;
+        }
         const currentlyHeld = heldActions.has(action);
         if (active && !currentlyHeld) {
           heldActions.add(action);
@@ -437,10 +449,75 @@
         }
       }
 
+      // Suporte ao controle do Amazon Fire TV Stick / Android TV:
+      // - Setas do controle (Arrow* / DPAD 19..22) -> mover o Mario
+      // - Botão do meio (Enter / Select / DPAD_CENTER 13 / 23) -> pular (tecla X)
+      // - Botão Play/Pause (179) -> Start (opcional)
+      function resolveFireStickAction(key, keyCode) {
+        if (key === 'ArrowUp' || key === 'Up' || keyCode === 38 || keyCode === 19) return 'up';
+        if (key === 'ArrowDown' || key === 'Down' || keyCode === 40 || keyCode === 20) return 'down';
+        if (key === 'ArrowLeft' || key === 'Left' || keyCode === 37 || keyCode === 21) return 'left';
+        if (key === 'ArrowRight' || key === 'Right' || keyCode === 39 || keyCode === 22) return 'right';
+        if (
+          key === 'Enter' ||
+          key === 'NumpadEnter' ||
+          key === 'Select' ||
+          key === 'Accept' ||
+          keyCode === 13 ||
+          keyCode === 23
+        ) {
+          return 'jump';
+        }
+        if (key === 'MediaPlayPause' || keyCode === 179) return 'start';
+        return null;
+      }
+
+      function handleRemoteEvent(e, isDown) {
+        if (e && (e.__psTouch || e.__nk)) return false;
+        const action = resolveFireStickAction(e.key || '', e.keyCode || e.which || 0);
+        if (!action) return false;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (isDown && action === 'jump' && !titleEnterSent && !hasMovedMario) {
+          titleEnterSent = true;
+          setTimeout(() => {
+            dispatchSinglePropagatedKey('start', 'keydown');
+            setTimeout(() => dispatchSinglePropagatedKey('start', 'keyup'), 90);
+          }, 160);
+        }
+        setActionPressed(action, isDown);
+        return true;
+      }
+
+      window.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
+      window.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
+      window.addEventListener('message', (e) => {
+        if (!e.data || e.data.type !== 'ps-remote-key') return;
+        handleRemoteEvent(
+          {
+            key: e.data.key || '',
+            keyCode: e.data.keyCode || 0,
+            which: e.data.keyCode || 0,
+          },
+          e.data.phase === 'keydown'
+        );
+      });
+
+      function bindInnerRemoteListeners() {
+        try {
+          const win = iframe.contentWindow;
+          if (!win || win.__psRemoteBound) return;
+          win.__psRemoteBound = true;
+          win.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
+          win.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
+        } catch {}
+      }
+
       // Auto-desbloquear tela inicial do emulador quando o iframe carregar
       iframe.addEventListener('load', () => {
         setTimeout(() => {
           ensureGameFocused();
+          bindInnerRemoteListeners();
         }, 450);
       });
 

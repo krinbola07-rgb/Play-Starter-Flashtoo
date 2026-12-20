@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+
+  <defs>
+    <linearGradient id="arena" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="50%" stop-color="#4c1d95"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#arena)"/>
+  <circle cx="1060" cy="450" r="220" fill="#a855f7" opacity="0.22"/>
+  <line x1="1060" y1="450" x2="1320.0" y2="450.0" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1297.5" y2="555.8" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1234.0" y2="643.2" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1140.3" y2="697.3" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1032.8" y2="708.6" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="930.0" y2="675.2" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="849.7" y2="602.8" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="805.7" y2="504.1" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="805.7" y2="395.9" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="849.7" y2="297.2" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="930.0" y2="224.8" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1032.8" y2="191.4" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1140.3" y2="202.7" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1234.0" y2="256.8" stroke="#fde047" stroke-width="8" opacity="0.65"/><line x1="1060" y1="450" x2="1297.5" y2="344.2" stroke="#fde047" stroke-width="8" opacity="0.65"/>
+  <rect x="800" y="580" width="520" height="38" rx="14" fill="#7c3aed" stroke="#ddd6fe" stroke-width="5"/>
+  <rect x="710" y="395" width="210" height="28" rx="10" fill="#38bdf8" stroke="#e0f2fe" stroke-width="4"/>
+  <rect x="1200" y="395" width="210" height="28" rx="10" fill="#f43f5e" stroke="#ffe4e6" stroke-width="4"/>
+  <polygon points="1060,355 1128,450 1060,545 992,450" fill="#facc15" stroke="#ffffff" stroke-width="8"/>
+
+</svg>

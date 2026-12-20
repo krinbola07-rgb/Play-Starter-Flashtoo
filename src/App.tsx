@@ -14,6 +14,7 @@ import {
   type PsBannerKind,
   PsNotificationBanner,
 } from './components/PsNotificationBanner';
+import { PsToast } from './components/PsToast';
 import { QuickMenu } from './components/QuickMenu';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StoreScreen } from './components/StoreScreen';
@@ -114,6 +115,8 @@ import {
 } from './lib/securityHelpers';
 import {
   formatBadgeCount,
+  buildNotificationVersionKey,
+  findFreshNotification,
   groupNotifications,
   type NotificationItem,
 } from './lib/socialHelpers';
@@ -351,7 +354,7 @@ export default function App() {
   const [psBanner, setPsBanner] = useState<PsBannerItem | null>(null);
   const [psBannerVisible, setPsBannerVisible] = useState(false);
   const psBannerTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenNotifVersionsRef = useRef<Map<string, string>>(new Map());
   const notifHydratedUidRef = useRef<string | null>(null);
 
   const [webOpen, setWebOpen] = useState(false);
@@ -401,7 +404,7 @@ export default function App() {
     document.body.dataset.mode = mode;
   }, [mode]);
 
-  const showToast = useCallback((msg: string, ms = 2300) => {
+  const showToast = useCallback((msg: string, ms = 2000) => {
     setToastMsg(msg);
     setToastVisible(true);
     clearTimeout(toastTimerRef.current);
@@ -450,7 +453,7 @@ export default function App() {
       clearTimeout(psBannerTimerRef.current);
       psBannerTimerRef.current = setTimeout(
         () => setPsBannerVisible(false),
-        options?.durationMs ?? 4200
+        options?.durationMs ?? 2000
       );
       if (!options?.silent) {
         playNotifySound();
@@ -546,12 +549,12 @@ export default function App() {
   useEffect(() => {
     if (!authUser) {
       setNotifications([]);
-      seenNotifIdsRef.current.clear();
+      seenNotifVersionsRef.current.clear();
       notifHydratedUidRef.current = null;
       return;
     }
     const uid = authUser.uid;
-    seenNotifIdsRef.current.clear();
+    seenNotifVersionsRef.current.clear();
     notifHydratedUidRef.current = null;
     const unsub = subscribeNotifications(uid, (items) => {
       setNotifications(items);
@@ -559,13 +562,13 @@ export default function App() {
       setUnreadCounts((prev) => (prev[uid] === count ? prev : { ...prev, [uid]: count }));
 
       if (notifHydratedUidRef.current !== uid) {
-        items.forEach((n) => seenNotifIdsRef.current.add(n.id));
+        items.forEach((n) => seenNotifVersionsRef.current.set(n.id, buildNotificationVersionKey(n)));
         notifHydratedUidRef.current = uid;
         return;
       }
 
-      const freshUnread = items.find((n) => !n.read && !seenNotifIdsRef.current.has(n.id));
-      items.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      const freshUnread = findFreshNotification(items, seenNotifVersionsRef.current);
+      items.forEach((n) => seenNotifVersionsRef.current.set(n.id, buildNotificationVersionKey(n)));
       if (freshUnread) {
         const titleMap: Record<PsBannerKind, string> = {
           message: `Mensagem de ${freshUnread.actorName}`,
@@ -583,16 +586,19 @@ export default function App() {
           profile_view: `${freshUnread.actorName} analisou seu perfil`,
           info: '',
         };
-        showPsBanner({
-          kind: freshUnread.type,
-          title: titleMap[freshUnread.type],
-          body: bodyMap[freshUnread.type],
-          onClick: () => {
-            setNewsOpen(true);
-            setHomeAway(true);
-            setMode('news');
+        showPsBanner(
+          {
+            kind: freshUnread.type,
+            title: titleMap[freshUnread.type],
+            body: bodyMap[freshUnread.type],
+            onClick: () => {
+              setNewsOpen(true);
+              setHomeAway(true);
+              setMode('news');
+            },
           },
-        });
+          { durationMs: 2000 }
+        );
       }
     });
     return () => unsub();
@@ -2758,7 +2764,35 @@ export default function App() {
         return;
       }
       if (modeRef.current === 'play') {
-        if (e.key === 'Escape') exitPlay();
+        if (e.key === 'Escape') {
+          exitPlay();
+          return;
+        }
+        const kc = e.keyCode || e.which || 0;
+        const isRemoteNav =
+          e.key.startsWith('Arrow') ||
+          e.key === 'Enter' ||
+          e.key === 'NumpadEnter' ||
+          e.key === 'Select' ||
+          e.key === 'Accept' ||
+          e.key === 'MediaPlayPause' ||
+          (kc >= 19 && kc <= 23) ||
+          kc === 179;
+        if (isRemoteNav) {
+          e.preventDefault();
+          const frame = document.getElementById('frame') as HTMLIFrameElement | null;
+          if (frame) {
+            try {
+              frame.focus();
+              frame.contentWindow?.postMessage(
+                { type: 'ps-remote-key', phase: 'keydown', key: e.key, code: e.code, keyCode: kc },
+                window.location.origin
+              );
+            } catch {
+              // ignore cross-origin postMessage restrictions
+            }
+          }
+        }
         return;
       }
       if (modeRef.current === 'web') {
@@ -2776,6 +2810,32 @@ export default function App() {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (modeRef.current !== 'play') return;
+      const kc = e.keyCode || e.which || 0;
+      const isRemoteNav =
+        e.key.startsWith('Arrow') ||
+        e.key === 'Enter' ||
+        e.key === 'NumpadEnter' ||
+        e.key === 'Select' ||
+        e.key === 'Accept' ||
+        e.key === 'MediaPlayPause' ||
+        (kc >= 19 && kc <= 23) ||
+        kc === 179;
+      if (isRemoteNav) {
+        e.preventDefault();
+        const frame = document.getElementById('frame') as HTMLIFrameElement | null;
+        try {
+          frame?.contentWindow?.postMessage(
+            { type: 'ps-remote-key', phase: 'keyup', key: e.key, code: e.code, keyCode: kc },
+            window.location.origin
+          );
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     const onWheel = (e: WheelEvent) => {
       if (modeRef.current !== 'home') return;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -2784,9 +2844,11 @@ export default function App() {
     };
 
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('wheel', onWheel);
     };
   }, [closeAppOrWeb, exitPlay, startApp]);
@@ -3303,9 +3365,7 @@ export default function App() {
           onDismiss={dismissPsBanner}
         />
 
-        <div id="toast" className={toastVisible ? 'on' : ''}>
-          {toastMsg}
-        </div>
+        <PsToast message={toastMsg} visible={toastVisible} />
 
         <IntroScreen
           visible={introVisible}

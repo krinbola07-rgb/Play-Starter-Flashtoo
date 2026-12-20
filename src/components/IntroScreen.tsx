@@ -260,16 +260,16 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                       type="button"
                       className={`ps4-user-card${selectedSlot === idx ? ' sel' : ''}`}
                       data-start={isActive ? 'true' : undefined}
+                      aria-pressed={selectedSlot === idx}
                       disabled={authBusy}
-                      onMouseEnter={() => {
+                      onClick={() => {
+                        unlockAudio();
                         if (selectedSlot !== idx) {
                           setSelectedSlot(idx);
                           playMoveSound();
+                          return;
                         }
-                      }}
-                      onClick={() => {
-                        unlockAudio();
-                        setSelectedSlot(idx);
+                        playOkSound();
                         void onSelectSavedAccount(slot);
                       }}
                     >
@@ -324,16 +324,16 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 type="button"
                 className={`ps4-user-card${selectedSlot === guestIdx ? ' sel' : ''}`}
                 data-start={!authUser ? 'true' : undefined}
+                aria-pressed={selectedSlot === guestIdx}
                 disabled={authBusy}
-                onMouseEnter={() => {
+                onClick={() => {
+                  unlockAudio();
                   if (selectedSlot !== guestIdx) {
                     setSelectedSlot(guestIdx);
                     playMoveSound();
+                    return;
                   }
-                }}
-                onClick={() => {
-                  unlockAudio();
-                  setSelectedSlot(guestIdx);
+                  playOkSound();
                   void onContinueGuest();
                 }}
               >
@@ -361,16 +361,16 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 type="button"
                 className={`ps4-user-card${selectedSlot === addIdx ? ' sel' : ''}`}
                 data-add-account="true"
+                aria-pressed={selectedSlot === addIdx}
                 disabled={authBusy}
-                onMouseEnter={() => {
+                onClick={() => {
+                  unlockAudio();
                   if (selectedSlot !== addIdx) {
                     setSelectedSlot(addIdx);
                     playMoveSound();
+                    return;
                   }
-                }}
-                onClick={() => {
-                  unlockAudio();
-                  setSelectedSlot(addIdx);
+                  playOkSound();
                   void onAddAccount();
                 }}
               >
@@ -422,10 +422,10 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       <footer className="ps4-intro-foot">
         <div className="ps4-hints">
           <span>
-            <b>← →</b> Selecionar usuário
+            <b>← → / Clique</b> Selecionar usuário
           </span>
           <span>
-            <b>Enter</b> Confirmar
+            <b>2º clique / Enter</b> Entrar
           </span>
         </div>
         <p className="ps4-disclaimer">

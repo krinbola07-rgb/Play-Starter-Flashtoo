@@ -423,8 +423,23 @@ body:not([data-mode=home]):not([data-mode=menu]):not([data-mode=app]) #pad{displ
 #psfloat.ps-pull-tab:hover .ps-pull-grip,.ps-pull-wrap.dragging .ps-pull-grip{background:#fff;width:calc(var(--u)*6.8)}
 #psfloat.ps-pull-tab.ready .ps-pull-grip{background:#fff;width:calc(var(--u)*7.8);box-shadow:0 0 12px rgba(255,255,255,.85)}
 .ps-pull-hint{font-size:calc(var(--u)*1.55);font-weight:400;color:#fff;background:rgba(0,0,0,.65);padding:calc(var(--u)*.25) calc(var(--u)*1);border-radius:999px;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.6)}
-#toast{position:absolute;left:50%;top:calc(var(--u)*14);transform:translate(-50%,-10px);background:rgba(0,10,45,.9);border:calc(var(--u)*.2) solid rgba(255,255,255,.35);padding:calc(var(--u)*1.2) calc(var(--u)*3);font-size:calc(var(--u)*2.5);opacity:0;pointer-events:none;transition:.3s;z-index:60;border-radius:calc(var(--u)*.4);max-width:calc(var(--u)*80);text-align:center;line-height:1.4}
-#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast,.ps-toast{position:fixed;left:0;top:max(18px,calc(var(--u)*3.2));z-index:145;display:flex;align-items:center;gap:max(12px,calc(var(--u)*1.5));min-width:min(82vw,240px);max-width:min(86vw,430px);padding:max(12px,calc(var(--u)*1.35)) max(18px,calc(var(--u)*2.2)) max(12px,calc(var(--u)*1.35)) max(14px,calc(var(--u)*1.7),env(safe-area-inset-left));background:linear-gradient(90deg,rgba(14,24,48,.96),rgba(10,16,32,.92));border:1px solid rgba(255,255,255,.14);border-left:3px solid #5aa9ff;border-radius:0 3px 3px 0;box-shadow:0 12px 32px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.08);color:#fff;font-size:max(14px,calc(var(--u)*2));font-weight:400;line-height:1.3;text-align:left;opacity:0;pointer-events:none;transform:translateX(calc(-100% - 28px));transition:transform .26s cubic-bezier(.16,.9,.24,1),opacity .2s ease,top .2s ease;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#toast.on,.ps-toast.on{opacity:1;transform:translateX(0)}
+.ps-nbanner.on ~ #toast{top:max(96px,calc(var(--u)*11.5))}
+.ps-toast.k-logout{border-left-color:#96c9ff}
+.ps-toast.k-error{border-left-color:#ff6e7d}
+.ps-toast.k-success{border-left-color:#4ee2ad}
+.ps-toast.k-gamepad{border-left-color:#7cc4ff}
+.ps-toast-ico{width:max(22px,calc(var(--u)*2.8));height:max(22px,calc(var(--u)*2.8));flex:none;display:grid;place-items:center;background:transparent;border:0;color:#8ccbff}
+.ps-toast-ico svg{width:100%;height:100%}
+.ps-toast-ico.k-logout{color:#a8d4ff}
+.ps-toast-ico.k-error{color:#ff8694}
+.ps-toast-ico.k-success{color:#5ee8b6}
+.ps-toast-ico.k-gamepad{color:#8acbff}
+.ps-toast-text{flex:1;min-width:0;overflow-wrap:break-word}
+@media (prefers-reduced-motion: reduce){
+  #toast,.ps-toast{transition:none!important}
+}
 
 /* tela inicial estilo PS4 (seleção de usuário sobre ondas PS desfocadas) */
 body[data-mode=off] #waves,body[data-mode=off] #cbg,body[data-mode=off] #home{filter:blur(28px);transform:scale(1.06)}
@@ -917,20 +932,22 @@ body[data-mode=off] #waves,body[data-mode=off] #cbg,body[data-mode=off] #home{fi
 .pss-sandbox-note{font-size:max(11px,calc(var(--u)*1.5));color:rgba(255,255,255,.72);line-height:1.4;border-left:2px solid rgba(130,200,255,.65);padding-left:10px}
 
 /* PS4 Slide-In Notification Banner (top-left, frosted glass) */
-.ps-nbanner{position:fixed;top:calc(var(--u)*2.6);left:calc(var(--u)*2.6);z-index:140;display:flex;align-items:center;gap:calc(var(--u)*1.3);min-width:calc(var(--u)*31);max-width:min(88vw,calc(var(--u)*48));padding:calc(var(--u)*1.1) calc(var(--u)*1.2);background:rgba(6,14,34,.96);border:1px solid rgba(255,255,255,.28);box-shadow:0 calc(var(--u)*1) calc(var(--u)*3) rgba(0,0,0,.64),inset 0 1px 0 rgba(255,255,255,.12);transform:translateX(-120%);opacity:0;pointer-events:none;transition:transform .34s cubic-bezier(.18,.88,.24,1),opacity .26s ease}
+.ps-nbanner{position:fixed;top:max(18px,calc(var(--u)*3.2));left:0;z-index:140;display:flex;align-items:center;gap:max(12px,calc(var(--u)*1.4));min-width:min(82vw,260px);max-width:min(88vw,440px);padding:max(11px,calc(var(--u)*1.2)) max(12px,calc(var(--u)*1.3)) max(11px,calc(var(--u)*1.2)) max(14px,calc(var(--u)*1.6),env(safe-area-inset-left));background:linear-gradient(90deg,rgba(14,24,48,.96),rgba(10,16,32,.92));border:1px solid rgba(255,255,255,.14);border-left:3px solid #5aa9ff;border-radius:0 3px 3px 0;box-shadow:0 12px 32px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.08);transform:translateX(calc(-100% - 28px));opacity:0;pointer-events:none;transition:transform .26s cubic-bezier(.16,.9,.24,1),opacity .2s ease;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .ps-nbanner.on{transform:translateX(0);opacity:1;pointer-events:auto}
 .ps-nbanner.clickable{cursor:pointer}
-.ps-nbanner.clickable:hover{background:rgba(14,28,62,.96);border-color:rgba(255,255,255,.58)}
-.ps-nbanner-ico{width:calc(var(--u)*4.6);height:calc(var(--u)*4.6);flex:none;background:linear-gradient(155deg,var(--tb1),var(--t1));border:1px solid rgba(255,255,255,.35);display:grid;place-items:center;color:#fff}
-.ps-nbanner-ico.k-message{background:linear-gradient(155deg,#1d5dc2,#0c2d6e)}
-.ps-nbanner-ico.k-friend_request,.ps-nbanner-ico.k-friend_accepted{background:linear-gradient(155deg,#1d8a64,#0c4a36)}
-.ps-nbanner-ico svg{width:calc(var(--u)*2.3);height:calc(var(--u)*2.3)}
+.ps-nbanner.clickable:hover{background:linear-gradient(90deg,rgba(22,38,76,.97),rgba(14,24,48,.95));border-color:rgba(255,255,255,.32);border-left-color:#84c3ff}
+.ps-nbanner-ico{width:max(26px,calc(var(--u)*3.2));height:max(26px,calc(var(--u)*3.2));flex:none;background:transparent;border:0;display:grid;place-items:center;color:#8ccbff}
+.ps-nbanner-ico.k-message{background:transparent;color:#7cc4ff}
+.ps-nbanner-ico.k-friend_request,.ps-nbanner-ico.k-friend_accepted{background:transparent;color:#5ee8b6}
+.ps-nbanner-ico.k-friend_removed{background:transparent;color:#ff8694}
+.ps-nbanner-ico.k-profile_view{background:transparent;color:#ffd073}
+.ps-nbanner-ico svg{width:100%;height:100%}
 .ps-nbanner-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*.25)}
 .ps-nbanner-copy strong{font-size:max(14px,calc(var(--u)*1.9));font-weight:500;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ps-nbanner-copy span{font-size:max(12px,calc(var(--u)*1.6));opacity:.84;line-height:1.28;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ps-nbanner-x{min-width:34px;min-height:34px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.78);width:calc(var(--u)*3.4);height:calc(var(--u)*3.4);display:grid;place-items:center;cursor:pointer;flex:none;transition:background .15s,color .15s,border-color .15s}
-.ps-nbanner-x:hover{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.55);color:#fff}
-.ps-nbanner-x svg{width:calc(var(--u)*1.8);height:calc(var(--u)*1.8)}
+.ps-nbanner-x{min-width:32px;min-height:32px;background:transparent;border:0;color:rgba(255,255,255,.72);width:calc(var(--u)*3.2);height:calc(var(--u)*3.2);display:grid;place-items:center;cursor:pointer;flex:none;transition:color .15s,background .15s}
+.ps-nbanner-x:hover{background:rgba(255,255,255,.1);color:#fff}
+.ps-nbanner-x svg{width:18px;height:18px}
 
 @media (prefers-reduced-motion: reduce){
   .ps4-avatar-badge,.ps-tile-badge,.psn-item,.ps4p-msg,.ps4p-chat-shell,.ps4p-content-anim,.ps-nbanner{animation:none!important;transition:none!important}

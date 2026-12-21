@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { DoorOpen, Gamepad2, Pencil, UserPlus, X } from 'lucide-react';
 import type { SavedAccountSlot } from '../lib/accountStorage';
 import { maskEmail } from '../lib/maskEmail';
+import { isEmbeddedInIframe } from '../lib/authHelpers';
 import { playMoveSound, playOkSound, unlockAudio } from '../lib/psAudio';
 import { formatBadgeCount } from '../lib/socialHelpers';
 import { sanitizeCssImageUrl } from '../lib/securityHelpers';
@@ -416,7 +417,28 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
           </>
         )}
 
-        {authError && <div className="intro-error">{authError}</div>}
+        {authError && (
+          <div className="intro-error">
+            <span>{authError}</span>
+            {isEmbeddedInIframe() && typeof window !== 'undefined' && (
+              <a
+                href={window.location.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn ghost"
+                style={{
+                  marginLeft: 10,
+                  padding: '6px 12px',
+                  fontSize: 12,
+                  textDecoration: 'none',
+                  display: 'inline-block',
+                }}
+              >
+                Abrir em nova guia
+              </a>
+            )}
+          </div>
+        )}
       </main>
 
       <footer className="ps4-intro-foot">

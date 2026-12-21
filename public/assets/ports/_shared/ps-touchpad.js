@@ -18,11 +18,14 @@
       { action: 'b', badge: 'B', label: 'Esp.', slot: 'act-b' },
     ];
 
-    const toolbar = document.createElement('div');
-    toolbar.id = 'pad-toolbar';
-    toolbar.innerHTML =
-      '<button id="toggle-pad" type="button" tabindex="-1" class="toolbar-btn is-active" aria-pressed="true" title="Mostrar ou ocultar o controle na tela">Controle: Visível</button>';
-    document.body.appendChild(toolbar);
+    const isTvDevice = /\bAFT|FireTV|Silk|Android\s*TV|GoogleTV|BRAVIA|SmartTV|Tizen|Web0S\b/i.test(
+      navigator.userAgent || ''
+    );
+    const hasRealTouch =
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    const showMobilePad = hasRealTouch && !isTvDevice;
 
     const touchPad = document.createElement('div');
     touchPad.id = 'touch-pad';
@@ -63,22 +66,11 @@
       '</div>';
     document.body.appendChild(touchPad);
 
-    const toggleBtn = document.getElementById('toggle-pad');
     const dpadArea = document.getElementById('dpad-area');
     const heldActions = new Set();
 
-    let padVisible = true;
-    try {
-      padVisible = localStorage.getItem(storageKey) !== '0';
-    } catch {}
-
-    function syncPadVisibility() {
-      touchPad.classList.toggle('hidden', !padVisible);
-      toggleBtn.classList.toggle('is-active', padVisible);
-      toggleBtn.setAttribute('aria-pressed', String(padVisible));
-      toggleBtn.textContent = padVisible ? 'Controle: Visível' : 'Mostrar Controle';
-    }
-    syncPadVisibility();
+    touchPad.classList.toggle('hidden', !showMobilePad);
+    document.body.classList.toggle('pad-hidden', !showMobilePad);
 
     function ensureGameFocused() {
       try {
@@ -160,18 +152,6 @@
         setActionPressed(action, false);
       }
     }
-
-    toggleBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      padVisible = !padVisible;
-      try {
-        localStorage.setItem(storageKey, padVisible ? '1' : '0');
-      } catch {}
-      if (!padVisible) releaseAllActions();
-      syncPadVisibility();
-      ensureGameFocused();
-    });
 
     if (iframe) {
       iframe.addEventListener('load', () => {
@@ -266,14 +246,25 @@
     // Forward keyboard/remote events sent from the parent shell
     window.addEventListener('message', (e) => {
       if (!e.data || e.data.type !== 'ps-remote-key') return;
-      const specKey = e.data.key;
-      const kc = e.data.keyCode;
+      const specKey = e.data.key || '';
+      const specCode = e.data.code || '';
+      const kc = e.data.keyCode || 0;
       let action = null;
-      if (specKey === 'ArrowUp' || kc === 38 || kc === 19) action = 'up';
-      else if (specKey === 'ArrowDown' || kc === 40 || kc === 20) action = 'down';
-      else if (specKey === 'ArrowLeft' || kc === 37 || kc === 21) action = 'left';
-      else if (specKey === 'ArrowRight' || kc === 39 || kc === 22) action = 'right';
-      else if (specKey === 'Enter' || kc === 13 || kc === 23) action = 'a';
+      if (specKey === 'ArrowUp' || specKey === 'Up' || specKey === 'DPadUp' || specCode === 'ArrowUp' || kc === 38 || kc === 19) action = 'up';
+      else if (specKey === 'ArrowDown' || specKey === 'Down' || specKey === 'DPadDown' || specCode === 'ArrowDown' || kc === 40 || kc === 20) action = 'down';
+      else if (specKey === 'ArrowLeft' || specKey === 'Left' || specKey === 'DPadLeft' || specCode === 'ArrowLeft' || kc === 37 || kc === 21) action = 'left';
+      else if (specKey === 'ArrowRight' || specKey === 'Right' || specKey === 'DPadRight' || specCode === 'ArrowRight' || kc === 39 || kc === 22) action = 'right';
+      else if (
+        specKey === 'Enter' ||
+        specKey === 'NumpadEnter' ||
+        specKey === 'Select' ||
+        specKey === 'Accept' ||
+        specKey === 'Ok' ||
+        specKey === 'OK' ||
+        specKey === 'DPadCenter' ||
+        kc === 13 ||
+        kc === 23
+      ) action = 'a';
       if (action && bindings[action]) {
         setActionPressed(action, e.data.phase === 'keydown');
       }

@@ -68,27 +68,97 @@ export function resolveStickDirections(nx: number, ny: number, deadzone = 0.24):
 /**
  * Maps Amazon Fire TV Stick / Android TV remote D-pad and center/select keys
  * into SM64 actions:
- * - Directional pad (Arrow* or Android DPAD 19..22) -> move Mario
- * - Center / Select button (Enter, NumpadEnter, Select, Accept, 13, 23) -> jump (X)
- * - Remote Play/Pause (MediaPlayPause / 179) -> Start / Pause (Enter)
+ * - Directional pad (Arrow* / DPad* or Android DPAD 19..22) -> move Mario
+ * - Center / Select / OK button (Enter, NumpadEnter, Select, Accept, Ok, DPadCenter, 13, 23) -> jump (X)
+ * - Remote Play/Pause or Menu -> Start / Pause (Enter)
+ * - Remote Rewind / FastForward -> Crouch / Attack
  */
-export function resolveFireStickAction(key: string, keyCode: number): Sm64Action | null {
-  if (key === 'ArrowUp' || key === 'Up' || keyCode === 38 || keyCode === 19) return 'up';
-  if (key === 'ArrowDown' || key === 'Down' || keyCode === 40 || keyCode === 20) return 'down';
-  if (key === 'ArrowLeft' || key === 'Left' || keyCode === 37 || keyCode === 21) return 'left';
-  if (key === 'ArrowRight' || key === 'Right' || keyCode === 39 || keyCode === 22) return 'right';
+export function resolveFireStickAction(
+  key: string,
+  keyCode: number,
+  code = ''
+): Sm64Action | null {
+  if (
+    key === 'ArrowUp' ||
+    key === 'Up' ||
+    key === 'DPadUp' ||
+    code === 'ArrowUp' ||
+    code === 'DPadUp' ||
+    keyCode === 38 ||
+    keyCode === 19
+  ) {
+    return 'up';
+  }
+  if (
+    key === 'ArrowDown' ||
+    key === 'Down' ||
+    key === 'DPadDown' ||
+    code === 'ArrowDown' ||
+    code === 'DPadDown' ||
+    keyCode === 40 ||
+    keyCode === 20
+  ) {
+    return 'down';
+  }
+  if (
+    key === 'ArrowLeft' ||
+    key === 'Left' ||
+    key === 'DPadLeft' ||
+    code === 'ArrowLeft' ||
+    code === 'DPadLeft' ||
+    keyCode === 37 ||
+    keyCode === 21
+  ) {
+    return 'left';
+  }
+  if (
+    key === 'ArrowRight' ||
+    key === 'Right' ||
+    key === 'DPadRight' ||
+    code === 'ArrowRight' ||
+    code === 'DPadRight' ||
+    keyCode === 39 ||
+    keyCode === 22
+  ) {
+    return 'right';
+  }
   if (
     key === 'Enter' ||
     key === 'NumpadEnter' ||
     key === 'Select' ||
     key === 'Accept' ||
+    key === 'Ok' ||
+    key === 'OK' ||
+    key === 'DPadCenter' ||
+    code === 'Enter' ||
+    code === 'NumpadEnter' ||
+    code === 'Select' ||
+    code === 'DPadCenter' ||
     keyCode === 13 ||
-    keyCode === 23
+    keyCode === 23 ||
+    (keyCode === 66 && (key === 'Enter' || key === 'Unidentified' || !key))
   ) {
     return 'jump';
   }
-  if (key === 'MediaPlayPause' || keyCode === 179) {
+  if (
+    key === 'MediaPlayPause' ||
+    key === 'MediaPlay' ||
+    key === 'MediaPause' ||
+    key === 'ContextMenu' ||
+    keyCode === 179 ||
+    (keyCode === 82 && (key === 'ContextMenu' || key === 'Unidentified' || !key))
+  ) {
     return 'start';
   }
+  if (key === 'MediaFastForward' || key === 'MediaTrackNext' || keyCode === 90 || keyCode === 228) {
+    if (keyCode !== 90 || key !== 'z') return 'attack';
+  }
+  if (key === 'MediaRewind' || key === 'MediaTrackPrevious' || keyCode === 89 || keyCode === 227) {
+    if (keyCode !== 89 || key !== 'y') return 'crouch';
+  }
   return null;
+}
+
+export function isFireTvUserAgent(ua: string): boolean {
+  return /\bAFT|FireTV|Silk|Android\s*TV|GoogleTV|BRAVIA|SmartTV|Tizen|Web0S\b/i.test(ua);
 }

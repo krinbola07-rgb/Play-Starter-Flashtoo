@@ -32,9 +32,10 @@
         url('../../backgrounds/GTA%20San%20Andreas.jpg') center/cover no-repeat,
         radial-gradient(circle at 50% 42%, #4a2a0b 0%, #0c0905 72%);
       z-index: 2;
-      transition: opacity 0.35s ease;
+      transition: opacity 0.15s ease;
     }
     #loader.hidden { opacity: 0; pointer-events: none; }
+    #loader.paused .ring { display: none; }
     .ring {
       width: 44px;
       height: 44px;
@@ -45,111 +46,165 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     #loader strong { font-size: 19px; letter-spacing: 0.03em; }
-    #loader span { font-size: 13px; color: rgba(255, 255, 255, 0.78); max-width: 420px; line-height: 1.45; }
-    .mode-bar {
-      position: fixed;
-      top: max(4px, env(safe-area-inset-top));
-      right: max(8px, env(safe-area-inset-right));
-      z-index: 10;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px;
-      background: rgba(8, 12, 24, 0.88);
-      border: 1px solid rgba(245, 158, 11, 0.45);
+    #loader span { font-size: 13px; color: rgba(255, 255, 255, 0.78); max-width: 460px; line-height: 1.45; }
+    .coi-actions {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .coi-actions.show { display: inline-flex; }
+    .coi-action {
+      padding: 10px 16px;
+      border: 1px solid rgba(245, 158, 11, 0.75);
       border-radius: 6px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-    }
-    .mode-btn {
-      height: 24px;
-      padding: 0 10px;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: rgba(255, 255, 255, 0.82);
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s, color 0.15s;
-    }
-    .mode-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
-    .mode-btn.on {
       background: #f59e0b;
       color: #140d04;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
     }
-    iframe {
+    .coi-action.alt {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #f8f4ed;
+    }
+    #frame-host {
       position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    #frame-host iframe {
       width: 100%;
       height: 100%;
       border: 0;
       display: block;
       background: #0c0905;
-      z-index: 1;
       touch-action: auto;
     }
   </style>
 </head>
 <body>
-  <div class="mode-bar" role="group" aria-label="Modo do GTA San Andreas">
-    <button type="button" class="mode-btn on" data-mode="campaign">Campanha</button>
-    <button type="button" class="mode-btn" data-mode="samp">SA-MP Online</button>
-  </div>
-
   <div id="loader">
     <div class="ring"></div>
     <strong>GTA: San Andreas</strong>
-    <span id="loader-msg">Carregando Los Santos direto no site (mantenha ASSETS: STREAM e toque em PLAY)...</span>
+    <span id="loader-msg">Carregando versão PS2 direto no site (toque no botão verde Play para iniciar)...</span>
+    <div id="coi-actions" class="coi-actions">
+      <button type="button" id="use-ps2-btn" class="coi-action">Usar PS2 Direto (recomendado)</button>
+      <a id="coi-open-btn" class="coi-action alt" href="./" target="_blank" rel="noopener noreferrer">Abrir PC Web em nova guia</a>
+    </div>
   </div>
 
-  <iframe
-    id="game-frame"
-    src="https://webandreas.pages.dev/"
-    allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock; pointer-lock"
-    referrerpolicy="strict-origin-when-cross-origin"
-    title="GTA: San Andreas"
-  ></iframe>
+  <div id="frame-host"></div>
 
   <script>
     const MODES = {
-      campaign: {
+      ps2: {
+        url: 'https://pixr.dev/gta/gtasa/',
+        msg: 'Carregando GTA: San Andreas (PS2) direto no site — toque no botão Play para iniciar...',
+        credentialless: false,
+        needsIsolation: false,
+        // Block popup/ad tabs while preserving full emulator, storage, and input features.
+        sandbox: 'allow-scripts allow-same-origin allow-pointer-lock allow-forms',
+      },
+      webandreas: {
         url: 'https://webandreas.pages.dev/',
-        msg: 'Carregando Campanha 3D (mantenha ASSETS: STREAM e toque em PLAY)...',
+        msg: 'Carregando port PC (WebAndreas) — mantenha ASSETS: STREAM e toque em PLAY...',
+        credentialless: true,
+        needsIsolation: true,
+        sandbox: '',
       },
       samp: {
         url: 'https://play.samp.directory/',
         msg: 'Conectando ao modo SA-MP Online dentro do site...',
+        credentialless: false,
+        needsIsolation: false,
+        sandbox: '',
       },
     };
-    const frame = document.getElementById('game-frame');
+
+    const host = document.getElementById('frame-host');
     const loader = document.getElementById('loader');
     const loaderMsg = document.getElementById('loader-msg');
-    const buttons = Array.from(document.querySelectorAll('.mode-btn'));
-    let activeMode = 'campaign';
+    const coiActions = document.getElementById('coi-actions');
+    const coiOpenBtn = document.getElementById('coi-open-btn');
+    const usePs2Btn = document.getElementById('use-ps2-btn');
+    const initialParam = (new URLSearchParams(window.location.search).get('mode') || '').toLowerCase();
+    let activeMode = MODES[initialParam] ? initialParam : 'ps2';
+    let hideFallbackTimer = null;
 
-    frame.addEventListener('load', () => {
-      loader.classList.add('hidden');
-      if (!window.matchMedia('(pointer: coarse)').matches) {
-        try { frame.focus(); } catch {}
+    function buildStandaloneCoiUrl() {
+      try {
+        const refUrl = new URL('../../index.html', window.location.href);
+        refUrl.searchParams.set('ps_coi', '1');
+        refUrl.searchParams.set('autostart', '1');
+        refUrl.searchParams.set('autogame', 'GTA: San Andreas');
+        return refUrl.toString();
+      } catch {
+        return window.location.href;
       }
+    }
+
+    coiOpenBtn.href = buildStandaloneCoiUrl();
+
+    function mountModeFrame(modeKey) {
+      const cfg = MODES[modeKey];
+      clearTimeout(hideFallbackTimer);
+      loaderMsg.textContent = cfg.msg;
+      loader.classList.remove('hidden');
+
+      if (cfg.needsIsolation && !window.crossOriginIsolated) {
+        coiOpenBtn.href = buildStandaloneCoiUrl();
+        coiActions.classList.add('show');
+        loader.classList.add('paused');
+        loaderMsg.textContent =
+          'O port PC (WebAndreas) exige SharedArrayBuffer, que está bloqueado neste contexto. Use o PS2 Direto (funciona direto aqui) ou abra em nova guia.';
+        host.textContent = '';
+        return;
+      }
+
+      loader.classList.remove('paused');
+      coiActions.classList.remove('show');
+      const iframe = document.createElement('iframe');
+      iframe.id = 'game-frame';
+      iframe.src = cfg.url;
+      iframe.setAttribute(
+        'allow',
+        'gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock'
+      );
+      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      iframe.title = 'GTA: San Andreas';
+      if (cfg.sandbox) {
+        iframe.setAttribute('sandbox', cfg.sandbox);
+      }
+      if (cfg.credentialless) {
+        iframe.setAttribute('credentialless', '');
+      }
+
+      iframe.addEventListener('load', () => {
+        clearTimeout(hideFallbackTimer);
+        loader.classList.add('hidden');
+        try { iframe.focus(); } catch {}
+      });
+
+      host.textContent = '';
+      host.appendChild(iframe);
+      hideFallbackTimer = setTimeout(() => {
+        loader.classList.add('hidden');
+      }, 2200);
+    }
+
+    usePs2Btn.addEventListener('click', () => {
+      activeMode = 'ps2';
+      mountModeFrame('ps2');
     });
 
-    buttons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextMode = btn.getAttribute('data-mode');
-        if (!nextMode || !MODES[nextMode] || nextMode === activeMode) return;
-        activeMode = nextMode;
-        buttons.forEach((b) => b.classList.toggle('on', b.getAttribute('data-mode') === activeMode));
-        loaderMsg.textContent = MODES[activeMode].msg;
-        loader.classList.remove('hidden');
-        frame.src = MODES[activeMode].url;
-      });
-    });
+    mountModeFrame(activeMode);
   </script>
 </body>
 </html>

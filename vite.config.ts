@@ -5,6 +5,7 @@ import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { defineConfig, type Plugin } from 'vite';
 import { scanGamesDirectory } from './src/lib/scanner';
+import { isCoiRequestActive } from './src/lib/coiHelpers';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -145,6 +146,10 @@ function psFoldersPlugin(): Plugin {
     configureServer(server) {
       ensureFolders();
       server.middlewares.use((req, res, next) => {
+        if (isCoiRequestActive(req.url, req.headers.referer)) {
+          res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+          res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+        }
         const urlPath = (req.url || '/').split('?')[0];
         if (urlPath === '/api/games' || urlPath === '/games-manifest.json') {
           const games = scanGamesDirectory(rootDir);
@@ -161,6 +166,10 @@ function psFoldersPlugin(): Plugin {
     },
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
+        if (isCoiRequestActive(req.url, req.headers.referer)) {
+          res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+          res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+        }
         const urlPath = (req.url || '/').split('?')[0];
         if (urlPath === '/api/games' || urlPath === '/games-manifest.json') {
           const games = scanGamesDirectory(rootDir);

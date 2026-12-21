@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Gamepad2, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { unlockAudio } from '../lib/psAudio';
-import { getGameControlProfile } from '../lib/gameControls';
+import { appendCoiParamToUrl, requiresCrossOriginIsolation } from '../lib/coiHelpers';
 import { injectSafeUgcCsp, sanitizeCssImageUrl } from '../lib/securityHelpers';
 import type { TileItem } from '../types/ps';
 import { getBgStyleForGame } from './WaveCanvas';
@@ -61,7 +61,6 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
   const [pullProgress, setPullProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [showTapHint, setShowTapHint] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(false);
 
   const startYRef = useRef<number | null>(null);
   const maxPullRef = useRef(150);
@@ -78,13 +77,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
       setPullProgress(0);
       setDragging(false);
       setShowTapHint(false);
-      setControlsOpen(false);
-      const isCoarsePointer =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer: coarse)').matches;
       const t = setTimeout(() => {
-        if (isCoarsePointer) return;
         try {
           frameRef.current?.focus();
           frameRef.current?.contentWindow?.focus();
@@ -190,23 +183,28 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
 
   const readyToExit = pullProgress >= 0.86;
   const pullPx = Math.round(pullProgress * maxPullRef.current);
-  const controlProfile = game ? getGameControlProfile(game.url, game.name) : null;
+  const resolvedUrl =
+    game?.url && typeof window !== 'undefined' && window.crossOriginIsolated && requiresCrossOriginIsolation(game)
+      ? appendCoiParamToUrl(game.url)
+      : game?.url || 'about:blank';
 
   return (
     <>
       <div id="launch" ref={launchRef} className={`lay${launchOpen ? ' on' : ''}`}>
         <div className="lbg" style={game ? { background: getBgStyleForGame(game) } : undefined} />
-        <button
-          type="button"
-          className="ps4p-back launch-back"
-          onClick={() => {
-            unlockAudio();
-            onBackLaunch();
-          }}
-        >
-          <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
-          <span>Voltar</span>
-        </button>
+        {emptyNotice && (
+          <button
+            type="button"
+            className="ps4p-back launch-back"
+            onClick={() => {
+              unlockAudio();
+              onBackLaunch();
+            }}
+          >
+            <ArrowLeft className="ps4p-ico-btn" aria-hidden="true" />
+            <span>Voltar</span>
+          </button>
+        )}
         <div className="art" id="lart" style={{ background: artBg }}>
           {!safeCover && <span className="ini">{initials || 'PS'}</span>}
         </div>
@@ -265,16 +263,11 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               id="frame"
               tabIndex={0}
               title={game.name}
-              src={game.url || 'about:blank'}
+              src={resolvedUrl}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock; pointer-lock"
+              allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
               onLoad={() => {
-                const isCoarse =
-                  typeof window !== 'undefined' &&
-                  typeof window.matchMedia === 'function' &&
-                  window.matchMedia('(pointer: coarse)').matches;
-                if (isCoarse) return;
                 try {
                   frameRef.current?.focus();
                   frameRef.current?.contentWindow?.focus();
@@ -326,73 +319,12 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               onPointerCancel={handlePointerEnd}
               onKeyDown={handleKeyDown}
             >
-              <span className="ps-pull-pill">
-                <span className="ps-pull-grip" aria-hidden="true" />
-                <span className="ps-pull-mini">Sair</span>
-              </span>
+              <span className="ps-pull-grip" aria-hidden="true" />
               {showTapHint && !dragging && (
                 <span className="ps-pull-hint">Puxe até embaixo para sair</span>
               )}
             </button>
-
-            <button
-              type="button"
-              id="psctrlbtn"
-              tabIndex={-1}
-              className={`ps-ctrl-fab${controlsOpen ? ' on' : ''}`}
-              aria-expanded={controlsOpen}
-              aria-label="Ver controles do jogo"
-              onClick={() => {
-                unlockAudio();
-                setControlsOpen((prev) => !prev);
-              }}
-            >
-              <Gamepad2 size={14} aria-hidden="true" />
-              <span>Controles</span>
-            </button>
           </div>
-
-          {controlsOpen && controlProfile && (
-            <div
-              className="ps-ctrl-backdrop"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Controles de ${game.name}`}
-              onClick={() => setControlsOpen(false)}
-            >
-              <div className="ps-ctrl-sheet" onClick={(e) => e.stopPropagation()}>
-                <div className="ps-ctrl-head">
-                  <div className="ps-ctrl-title-wrap">
-                    <strong>{game.name}</strong>
-                    <span className={`ps-ctrl-mode mode-${controlProfile.mode}`}>
-                      {controlProfile.modeLabel}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="ps-ctrl-close"
-                    aria-label="Fechar controles"
-                    onClick={() => setControlsOpen(false)}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-
-                <p className="ps-ctrl-summary">{controlProfile.summary}</p>
-
-                <div className="ps-ctrl-grid">
-                  {controlProfile.bindings.map((b) => (
-                    <div key={`${b.input}-${b.action}`} className="ps-ctrl-row">
-                      <span className="ps-ctrl-key">{b.input}</span>
-                      <span className="ps-ctrl-act">{b.action}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <p className="ps-ctrl-tip">{controlProfile.tip}</p>
-              </div>
-            </div>
-          )}
         </div>
       )}
     </>

@@ -57,6 +57,13 @@ import {
 } from './lib/accountStorage';
 import { moderateBio } from './lib/bioModeration';
 import {
+  buildIsolatedLaunchUrl,
+  buildNonIsolatedReturnUrl,
+  COI_QUERY_PARAM,
+  readAutogameParam,
+  requiresCrossOriginIsolation,
+} from './lib/coiHelpers';
+import {
   assignGameToUserFolder,
   createUserFolder,
   deleteUserFolder,
@@ -133,6 +140,7 @@ import {
   groupNotifications,
   type NotificationItem,
 } from './lib/socialHelpers';
+import { isFireTvUserAgent, resolveFireStickAction } from './lib/sm64Input';
 import {
   configureAudio,
   configureMusic,
@@ -759,6 +767,20 @@ export default function App() {
     };
   }, []);
 
+  // Register on-demand SharedArrayBuffer COOP/COEP Service Worker (required on static hosts like GitHub Pages)
+  const swReadyPromiseRef = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    const baseUrl = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+    const swUrl = new URL('ps-coi-sw.js', new URL(baseUrl, window.location.href)).href;
+    swReadyPromiseRef.current = navigator.serviceWorker
+      .register(swUrl)
+      .then(async () => {
+        await navigator.serviceWorker.ready.catch(() => {});
+      })
+      .catch(() => {});
+  }, []);
+
   // Compute photo tint when photo changes
   useEffect(() => {
     if (!photo) {
@@ -842,6 +864,12 @@ export default function App() {
     );
     document.body.classList.toggle('noanim', !settings.anim);
   }, [settings, availableThemes, customFont, photoTint, tileScale]);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && isFireTvUserAgent(navigator.userAgent || '')) {
+      document.body.classList.add('hidepad');
+    }
+  }, []);
 
   // Apply imported custom font via FontFace API or Google Fonts stylesheet
   useEffect(() => {
@@ -1880,6 +1908,33 @@ export default function App() {
 
   const launchGame = useCallback(
     (game: TileItem, idx: number) => {
+      const isTopFrame = (() => {
+        try {
+          return window.self === window.top;
+        } catch {
+          return false;
+        }
+      })();
+      if (
+        requiresCrossOriginIsolation(game) &&
+        !window.crossOriginIsolated &&
+        isTopFrame
+      ) {
+        const targetUrl = buildIsolatedLaunchUrl(window.location.href, game.name);
+        const go = () => {
+          window.location.replace(targetUrl);
+        };
+        if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) {
+          void Promise.race([
+            swReadyPromiseRef.current || navigator.serviceWorker.ready.then(() => {}),
+            new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+          ]).finally(go);
+        } else {
+          go();
+        }
+        return;
+      }
+
       const rect = idx >= 0 ? getRectFromElement(artRefs.current[idx]) : null;
       appRectRef.current = rect;
       setLibraryOpen(false);
@@ -1925,6 +1980,53 @@ export default function App() {
     },
     [setMode, settings.anim]
   );
+
+  const autoGameLaunchedRef = useRef(false);
+  useEffect(() => {
+    if (!gamesLoaded || autoGameLaunchedRef.current) return;
+    const targetName = readAutogameParam(window.location.search).toLowerCase();
+    if (!targetName) return;
+
+    const findMatch = (list: GameEntry[]): GameEntry | undefined => {
+      for (const entry of list) {
+        if (entry.kind === 'folder' && entry.folderGames) {
+          const nested = findMatch(entry.folderGames);
+          if (nested) return nested;
+        } else if (
+          entry.name.toLowerCase() === targetName ||
+          entry.id.toLowerCase() === targetName
+        ) {
+          return entry;
+        }
+      }
+      return undefined;
+    };
+
+    const match = findMatch(games);
+    autoGameLaunchedRef.current = true;
+    if (!match) return;
+    const t = setTimeout(() => {
+      launchGame(
+        {
+          id: match.id,
+          name: match.name,
+          desc: match.desc,
+          game: true,
+          c1: match.c1,
+          c2: match.c2,
+          cover: match.cover,
+          bg: match.bg,
+          url: match.url,
+          swf: match.swf,
+          rom: match.rom,
+          core: match.core,
+          platformLabel: match.platformLabel,
+        },
+        -1
+      );
+    }, 60);
+    return () => clearTimeout(t);
+  }, [games, gamesLoaded, launchGame]);
 
   const launchGameEntry = useCallback(
     (game: GameEntry) => {
@@ -2034,11 +2136,16 @@ export default function App() {
     setMode('busy');
     playExitGameSound();
     setPlayClosing(true);
+    const hasCoiFlag = new URLSearchParams(window.location.search).get(COI_QUERY_PARAM) === '1';
     setTimeout(() => {
       setPlayOpen(false);
       setPlayClosing(false);
       setLaunchingGame(null);
       revokeLocalRomUrl();
+      if (hasCoiFlag) {
+        window.location.replace(buildNonIsolatedReturnUrl(window.location.href));
+        return;
+      }
       setHomeAway(false);
       setMode('home');
     }, 360);
@@ -2563,8 +2670,9 @@ export default function App() {
       unlockAudio();
       setAuthError('');
       if (authUser?.uid === slot.uid) {
-        if (savedAccountName) {
-          applyAccountScope(slot.uid, savedAccountName);
+        const resolvedName = savedAccountName || slot.accountName;
+        if (resolvedName) {
+          applyAccountScope(slot.uid, resolvedName);
           startApp();
         }
         return;
@@ -2575,12 +2683,13 @@ export default function App() {
         const restored = await switchToSavedSession(slot.uid);
         if (restored) {
           setConnectedUids(getConnectedSessionUids());
-          const profile = await loadUserProfile(restored.uid);
+          const profile = await loadUserProfile(restored.uid).catch(() => null);
           setLastNameChangeAtMs(profile?.lastNameChangeAtMs ?? null);
-          if (profile?.accountName) {
-            setSavedAccountName(profile.accountName);
-            applyAccountScope(restored.uid, profile.accountName);
-            rememberAccountSlot(restored, profile.accountName);
+          const resolvedName = profile?.accountName || slot.accountName;
+          if (resolvedName) {
+            setSavedAccountName(resolvedName);
+            applyAccountScope(restored.uid, resolvedName);
+            rememberAccountSlot(restored, resolvedName);
             startApp();
           } else {
             setSavedAccountName('');
@@ -2859,24 +2968,17 @@ export default function App() {
           return;
         }
         const kc = e.keyCode || e.which || 0;
-        const isRemoteNav =
-          e.key.startsWith('Arrow') ||
-          e.key === 'Enter' ||
-          e.key === 'NumpadEnter' ||
-          e.key === 'Select' ||
-          e.key === 'Accept' ||
-          e.key === 'MediaPlayPause' ||
-          (kc >= 19 && kc <= 23) ||
-          kc === 179;
+        const isRemoteNav = Boolean(resolveFireStickAction(e.key || '', kc, e.code || ''));
         if (isRemoteNav) {
           e.preventDefault();
           const frame = document.getElementById('frame') as HTMLIFrameElement | null;
           if (frame) {
+            const origin = window.location.origin === 'null' ? '*' : window.location.origin;
             try {
               frame.focus();
               frame.contentWindow?.postMessage(
                 { type: 'ps-remote-key', phase: 'keydown', key: e.key, code: e.code, keyCode: kc },
-                window.location.origin
+                origin
               );
             } catch {
               // ignore cross-origin postMessage restrictions
@@ -2922,22 +3024,15 @@ export default function App() {
     const onKeyUp = (e: KeyboardEvent) => {
       if (modeRef.current !== 'play') return;
       const kc = e.keyCode || e.which || 0;
-      const isRemoteNav =
-        e.key.startsWith('Arrow') ||
-        e.key === 'Enter' ||
-        e.key === 'NumpadEnter' ||
-        e.key === 'Select' ||
-        e.key === 'Accept' ||
-        e.key === 'MediaPlayPause' ||
-        (kc >= 19 && kc <= 23) ||
-        kc === 179;
+      const isRemoteNav = Boolean(resolveFireStickAction(e.key || '', kc, e.code || ''));
       if (isRemoteNav) {
         e.preventDefault();
         const frame = document.getElementById('frame') as HTMLIFrameElement | null;
+        const origin = window.location.origin === 'null' ? '*' : window.location.origin;
         try {
           frame?.contentWindow?.postMessage(
             { type: 'ps-remote-key', phase: 'keyup', key: e.key, code: e.code, keyCode: kc },
-            window.location.origin
+            origin
           );
         } catch {
           // ignore
@@ -2952,12 +3047,12 @@ export default function App() {
       pressActionRef.current(d > 0 ? 'right' : 'left');
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('wheel', onWheel);
     };
   }, [closeAppOrWeb, exitPlay, startApp]);

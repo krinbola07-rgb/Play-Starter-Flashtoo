@@ -1,8 +1,12 @@
 import { type FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import {
   type Auth,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
@@ -30,6 +34,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { isEmbeddedInIframe, isStoragePartitionAuthError } from './lib/authHelpers';
 import { MAX_BIO_LENGTH, moderateBio } from './lib/bioModeration';
 import { normalizePlayerName, toNameLookupKey } from './lib/normalizeName';
 import {
@@ -47,6 +52,7 @@ import {
   DEFAULT_APP_NAME,
   loadActiveSessionUid,
   loadSessionAppMap,
+  MAX_SESSION_SLOTS,
   registerSessionMapping,
   removeSessionMapping,
   saveActiveSessionUid,
@@ -73,9 +79,41 @@ interface FirebaseSessionBundle {
   db: Firestore;
 }
 
+function initPersistentAuth(targetApp: FirebaseApp): Auth {
+  try {
+    return initializeAuth(targetApp, {
+      persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(targetApp);
+  }
+}
+
+async function waitForAuthReady(authInstance: Auth, timeoutMs = 2500): Promise<void> {
+  try {
+    await Promise.race([
+      authInstance.authStateReady(),
+      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  } catch {
+    // ignore broken slot
+  }
+}
+
+function hasStoredSessionEntry(appName: string): boolean {
+  if (sessionBundles.has(appName)) return true;
+  try {
+    const key = `firebase:authUser:${firebaseConfig.apiKey}:${appName}`;
+    return Boolean(localStorage.getItem(key));
+  } catch {
+    return false;
+  }
+}
+
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+export const auth = initPersistentAuth(app);
 
 const sessionBundles = new Map<string, FirebaseSessionBundle>([
   [DEFAULT_APP_NAME, { appName: DEFAULT_APP_NAME, app, auth, db }],
@@ -96,7 +134,7 @@ function getOrCreateSessionBundle(appName: string): FirebaseSessionBundle {
   const bundle: FirebaseSessionBundle = {
     appName,
     app: nextApp,
-    auth: appName === DEFAULT_APP_NAME ? auth : getAuth(nextApp),
+    auth: appName === DEFAULT_APP_NAME ? auth : initPersistentAuth(nextApp),
     db:
       appName === DEFAULT_APP_NAME
         ? db
@@ -275,15 +313,7 @@ async function restoreAllSavedSessions(): Promise<User | null> {
   const appNames = Array.from(new Set([DEFAULT_APP_NAME, ...Object.values(map)]));
   const bundles = appNames.map((name) => getOrCreateSessionBundle(name));
 
-  await Promise.all(
-    bundles.map(async (b) => {
-      try {
-        await b.auth.authStateReady();
-      } catch {
-        // ignore broken slot
-      }
-    })
-  );
+  await Promise.all(bundles.map((b) => waitForAuthReady(b.auth)));
 
   // Sync mapping for any live restored Firebase Auth sessions.
   const liveByUid = new Map<string, FirebaseSessionBundle>();
@@ -367,29 +397,34 @@ export async function switchToSavedSession(uid: string): Promise<User | null> {
   if (!cleanUid) return null;
 
   const map = loadSessionAppMap(localStorage);
-  const appName = map[cleanUid];
-  if (!appName) {
-    // Also check live bundles in case UID isn't persisted in map yet.
-    for (const bundle of sessionBundles.values()) {
-      await bundle.auth.authStateReady().catch(() => {});
-      if (bundle.auth.currentUser?.uid === cleanUid) {
-        registerSessionMapping(localStorage, cleanUid, bundle.appName);
-        activeAppName = bundle.appName;
-        saveActiveSessionUid(localStorage, cleanUid);
-        notifyAuthListeners(bundle.auth.currentUser);
-        return bundle.auth.currentUser;
-      }
+  const candidateNames = new Set<string>([DEFAULT_APP_NAME, ...Object.values(map)]);
+  if (map[cleanUid]) {
+    const mappedBundle = getOrCreateSessionBundle(map[cleanUid]);
+    await waitForAuthReady(mappedBundle.auth);
+    if (mappedBundle.auth.currentUser?.uid === cleanUid) {
+      activeAppName = mappedBundle.appName;
+      saveActiveSessionUid(localStorage, cleanUid);
+      notifyAuthListeners(mappedBundle.auth.currentUser);
+      return mappedBundle.auth.currentUser;
     }
-    return null;
   }
 
-  const bundle = getOrCreateSessionBundle(appName);
-  await bundle.auth.authStateReady().catch(() => {});
-  if (bundle.auth.currentUser?.uid === cleanUid) {
-    activeAppName = bundle.appName;
-    saveActiveSessionUid(localStorage, cleanUid);
-    notifyAuthListeners(bundle.auth.currentUser);
-    return bundle.auth.currentUser;
+  for (let i = 1; i <= MAX_SESSION_SLOTS + 2; i++) {
+    const slotName = `ps_slot_${i}`;
+    if (hasStoredSessionEntry(slotName)) {
+      candidateNames.add(slotName);
+    }
+  }
+  for (const name of candidateNames) {
+    const bundle = getOrCreateSessionBundle(name);
+    await waitForAuthReady(bundle.auth);
+    if (bundle.auth.currentUser?.uid === cleanUid) {
+      registerSessionMapping(localStorage, cleanUid, bundle.appName);
+      activeAppName = bundle.appName;
+      saveActiveSessionUid(localStorage, cleanUid);
+      notifyAuthListeners(bundle.auth.currentUser);
+      return bundle.auth.currentUser;
+    }
   }
   return null;
 }
@@ -417,13 +452,13 @@ export function formatAuthErrorMessage(error: unknown): string {
     return 'O navegador bloqueou a janela de login. Libere pop-ups para este site ou abra em uma guia normal (fora de navegador interno).';
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'A janela de login foi fechada antes de concluir.';
+    if (isEmbeddedInIframe()) {
+      return 'O login foi fechado ou bloqueado dentro deste preview incorporado (sessionStorage particionado). Abra o PS em uma nova guia para entrar com sua conta Google.';
+    }
+    return 'A janela de login foi fechada antes de concluir. Se apareceu "missing initial state", abra o site direto no Chrome/Safari (fora de navegador interno ou aba anônima).';
   }
-  if (code === 'auth/web-storage-unsupported') {
-    return 'O navegador bloqueou cookies/armazenamento necessários para o login Google. Tente abrir no Chrome ou Safari fora do modo anônimo.';
-  }
-  if (code === 'auth/internal-error') {
-    return 'Erro interno ao abrir o login Google. Tente abrir o site em uma aba normal do navegador (sem iframe).';
+  if (isStoragePartitionAuthError(error)) {
+    return 'O navegador bloqueou o sessionStorage temporário do login Google (missing initial state). Abra o site em uma guia normal do Chrome/Safari (fora de iframe ou navegador interno).';
   }
   if (code === 'auth/user-disabled') {
     return 'Esta conta foi desativada no Firebase.';
@@ -445,10 +480,11 @@ export async function signInWithEmailGoogle(): Promise<User> {
   const candidateAppNames = Array.from(
     new Set([DEFAULT_APP_NAME, ...Object.values(existingMap)])
   );
-  for (const name of candidateAppNames) {
-    const b = getOrCreateSessionBundle(name);
+  const bundlesToCheck = candidateAppNames.map((name) => getOrCreateSessionBundle(name));
+  await Promise.all(bundlesToCheck.map((b) => waitForAuthReady(b.auth)));
+  for (const b of bundlesToCheck) {
     if (b.auth.currentUser) {
-      usedLiveApps.add(name);
+      usedLiveApps.add(b.appName);
     }
   }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getSm64KeySpec,
+  isFireTvUserAgent,
   resolveFireStickAction,
   resolveStickDirections,
   SM64_KEY_BINDINGS,
@@ -45,7 +46,17 @@ test('resolveFireStickAction maps Fire TV D-pad to move and center button to jum
   assert.equal(resolveFireStickAction('Unidentified', 22), 'right');
   assert.equal(resolveFireStickAction('Enter', 13), 'jump');
   assert.equal(resolveFireStickAction('Select', 23), 'jump');
+  assert.equal(resolveFireStickAction('DPadCenter', 23), 'jump');
+  assert.equal(resolveFireStickAction('Ok', 0), 'jump');
   assert.equal(resolveFireStickAction('NumpadEnter', 13), 'jump');
   assert.equal(resolveFireStickAction('MediaPlayPause', 179), 'start');
+  assert.equal(resolveFireStickAction('MediaFastForward', 228), 'attack');
+  assert.equal(resolveFireStickAction('MediaRewind', 227), 'crouch');
   assert.equal(resolveFireStickAction('Escape', 27), null);
+});
+
+test('isFireTvUserAgent detects Amazon Fire TV / Silk and skips phones/desktop', () => {
+  assert.equal(isFireTvUserAgent('Mozilla/5.0 (Linux; Android 9; AFTMM) AppleWebKit/537.36 Silk/110.2.1'), true);
+  assert.equal(isFireTvUserAgent('Mozilla/5.0 (Linux; Android 11; Pixel 6) AppleWebKit/537.36 Mobile Safari/537.36'), false);
+  assert.equal(isFireTvUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'), false);
 });

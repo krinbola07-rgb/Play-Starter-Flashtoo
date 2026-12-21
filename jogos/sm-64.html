@@ -42,49 +42,7 @@
       touch-action: auto;
     }
 
-    /* Barra de status do controle virtual — sempre acessível */
-    #pad-toolbar {
-      position: fixed;
-      top: max(10px, env(safe-area-inset-top));
-      right: max(12px, env(safe-area-inset-right));
-      z-index: 10002;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      pointer-events: auto;
-      transform: translate3d(0, 0, 0);
-      -webkit-transform: translate3d(0, 0, 0);
-    }
-    .toolbar-btn {
-      height: 34px;
-      padding: 0 13px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.34);
-      background: rgba(6, 18, 48, 0.82);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: #fff;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-      touch-action: manipulation;
-      transition: background 0.14s, border-color 0.14s, transform 0.12s;
-    }
-    .toolbar-btn:hover {
-      background: rgba(20, 56, 130, 0.9);
-      border-color: rgba(255, 255, 255, 0.78);
-    }
-    .toolbar-btn:active { transform: scale(0.97); }
-    .toolbar-btn.is-active {
-      border-color: #7cc4ff;
-      background: rgba(18, 62, 148, 0.86);
-    }
-
-    /* Gamepad virtual persistente (desktop + celular) */
+    /* Gamepad virtual apenas em celular/tablet (oculto no Fire Stick, TV e Desktop) */
     #touch-pad {
       position: fixed;
       inset: 0;
@@ -95,7 +53,9 @@
       transform: translate3d(0, 0, 0);
       -webkit-transform: translate3d(0, 0, 0);
     }
+    body.pad-hidden #touch-pad,
     #touch-pad.hidden {
+      display: none !important;
       opacity: 0;
       pointer-events: none;
       visibility: hidden;
@@ -194,42 +154,6 @@
       transform: scale(0.94);
     }
 
-    /* Controles de câmera (WASD / C-Buttons) */
-    .cam-area {
-      position: absolute;
-      right: max(18px, env(safe-area-inset-right));
-      bottom: calc(max(24px, env(safe-area-inset-bottom)) + clamp(154px, 26vmin, 196px));
-      display: grid;
-      grid-template-columns: repeat(3, 36px);
-      grid-template-rows: repeat(2, 34px);
-      gap: 5px;
-      pointer-events: auto;
-      touch-action: none;
-    }
-    .cam-btn {
-      background: rgba(196, 148, 16, 0.68);
-      border: 1.5px solid rgba(255, 232, 130, 0.72);
-      border-radius: 7px;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      touch-action: none;
-      transition: background 0.06s, transform 0.06s;
-    }
-    .cam-btn.cu { grid-column: 2; grid-row: 1; }
-    .cam-btn.cl { grid-column: 1; grid-row: 2; }
-    .cam-btn.cd { grid-column: 2; grid-row: 2; }
-    .cam-btn.cr { grid-column: 3; grid-row: 2; }
-    .cam-btn.pressed {
-      background: rgba(248, 198, 28, 0.96);
-      border-color: #fff;
-      color: #111;
-      transform: scale(0.93);
-    }
-
     /* Botões de Ação (A/X Pular, B/C Ação, Z/Espaço Agachar) */
     .action-area {
       position: absolute;
@@ -283,7 +207,7 @@
         width: 100vw;
         height: auto;
         aspect-ratio: 4 / 3;
-        margin-top: max(54px, calc(env(safe-area-inset-top) + 46px));
+        margin-top: max(22px, env(safe-area-inset-top));
         flex: 0 0 auto;
         box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
       }
@@ -292,9 +216,11 @@
       }
       body.pad-hidden iframe#smframe {
         margin-top: 0;
+        height: 100dvh;
+        aspect-ratio: auto;
       }
       #touch-pad {
-        top: calc(max(54px, calc(env(safe-area-inset-top) + 46px)) + 75vw);
+        top: calc(max(22px, env(safe-area-inset-top)) + 75vw);
         left: 0;
         right: 0;
         bottom: 0;
@@ -307,13 +233,6 @@
         bottom: auto;
         left: 50%;
         transform: translateX(-50%);
-      }
-      .cam-area {
-        top: 16px;
-        bottom: auto;
-        right: max(18px, env(safe-area-inset-right));
-        grid-template-columns: repeat(3, 34px);
-        grid-template-rows: repeat(2, 32px);
       }
       .dpad-area {
         left: max(16px, env(safe-area-inset-left));
@@ -348,13 +267,6 @@
       .act-btn {
         width: 52px; height: 52px;
       }
-      .cam-area {
-        bottom: auto;
-        top: max(54px, calc(env(safe-area-inset-top) + 46px));
-        right: max(14px, env(safe-area-inset-right));
-        grid-template-columns: repeat(3, 30px);
-        grid-template-rows: repeat(2, 28px);
-      }
       .center-area {
         bottom: max(8px, env(safe-area-inset-bottom));
       }
@@ -376,19 +288,6 @@
     ></iframe>
   </div>
 
-  <div id="pad-toolbar">
-    <button
-      id="toggle-pad"
-      type="button"
-      tabindex="-1"
-      class="toolbar-btn is-active"
-      aria-pressed="true"
-      title="Mostrar ou ocultar o gamepad na tela"
-    >
-      Controle: Visível
-    </button>
-  </div>
-
   <div id="touch-pad" role="region" aria-label="Controle virtual de Super Mario 64">
     <div id="dpad-area" class="dpad-area" aria-label="Direcional de movimento">
       <div class="dpad-ring"></div>
@@ -403,14 +302,6 @@
       <button type="button" tabindex="-1" class="sys-btn" data-action="start" aria-label="Start (Enter)">
         START
       </button>
-    </div>
-
-    <div class="cam-area" aria-label="Controles de câmera">
-      <button type="button" tabindex="-1" class="cam-btn cu" data-action="camUp" aria-label="Câmera cima (W)">W</button>
-      <button type="button" tabindex="-1" class="cam-btn cl" data-action="camLeft" aria-label="Câmera esquerda (A)">A</button>
-      <div style="display:none"></div>
-      <button type="button" tabindex="-1" class="cam-btn cd" data-action="camDown" aria-label="Câmera baixo (S)">S</button>
-      <button type="button" tabindex="-1" class="cam-btn cr" data-action="camRight" aria-label="Câmera direita (D)">D</button>
     </div>
 
     <div class="action-area" aria-label="Botões de ação">
@@ -433,7 +324,6 @@
     (function () {
       const iframe = document.getElementById('smframe');
       const touchPad = document.getElementById('touch-pad');
-      const toggleBtn = document.getElementById('toggle-pad');
       const dpadArea = document.getElementById('dpad-area');
 
       const KEY_SPECS = {
@@ -456,29 +346,17 @@
       const heldActions = new Set();
       const pressedAt = new Map();
       const releaseTimers = new Map();
-      const STORAGE_KEY = 'ps_sm64_pad_visible';
-      let padVisible = localStorage.getItem(STORAGE_KEY) !== '0';
+      const isTvDevice = /\bAFT|FireTV|Silk|Android\s*TV|GoogleTV|BRAVIA|SmartTV|Tizen|Web0S\b/i.test(
+        navigator.userAgent || ''
+      );
+      const hasRealTouch =
+        ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches;
+      const showMobilePad = hasRealTouch && !isTvDevice;
 
-      function syncPadVisibility() {
-        touchPad.classList.toggle('hidden', !padVisible);
-        document.body.classList.toggle('pad-hidden', !padVisible);
-        toggleBtn.classList.toggle('is-active', padVisible);
-        toggleBtn.setAttribute('aria-pressed', String(padVisible));
-        toggleBtn.textContent = padVisible ? 'Controle: Visível' : 'Mostrar Controle';
-      }
-      syncPadVisibility();
-
-      toggleBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        padVisible = !padVisible;
-        try {
-          localStorage.setItem(STORAGE_KEY, padVisible ? '1' : '0');
-        } catch {}
-        if (!padVisible) releaseAllActions(true);
-        syncPadVisibility();
-        focusGameOnce();
-      });
+      touchPad.classList.toggle('hidden', !showMobilePad);
+      document.body.classList.toggle('pad-hidden', !showMobilePad);
 
       function getGameContext() {
         try {
@@ -492,44 +370,58 @@
         }
       }
 
-      // Foca o emulador apenas no carregamento / troca de botão — NUNCA durante o toque ativo!
+      // Garante canvas focável e remove overlay inicial do emulador (sem roubar toque de celular)
       function focusGameOnce() {
         const ctx = getGameContext();
         if (!ctx) return null;
         try {
           const ov = ctx.doc.getElementById('overlay');
-          if (ov && getComputedStyle(ov).display !== 'none') {
-            if (typeof ctx.win.focusMain === 'function') {
-              ctx.win.focusMain();
-            } else {
-              ov.style.display = 'none';
+          if (ov) {
+            ov.tabIndex = -1;
+            if (getComputedStyle(ov).display !== 'none') {
+              if (typeof ctx.win.focusMain === 'function') {
+                ctx.win.focusMain();
+              } else {
+                ov.style.display = 'none';
+              }
+            }
+          }
+          if (ctx.canvas) {
+            if (ctx.canvas.tabIndex < 0) ctx.canvas.tabIndex = 0;
+            if (typeof ctx.canvas.focus === 'function') {
+              ctx.canvas.focus({ preventScroll: true });
             }
           }
           ctx.win.focus();
-          if (ctx.canvas && typeof ctx.canvas.focus === 'function') {
-            ctx.canvas.focus({ preventScroll: true });
-          }
         } catch {}
         return ctx;
       }
 
       function unlockOverlayIfShown() {
         const ctx = getGameContext();
-        if (!ctx) return;
+        if (!ctx) return null;
         try {
           const ov = ctx.doc.getElementById('overlay');
-          if (ov && getComputedStyle(ov).display !== 'none') {
-            if (typeof ctx.win.focusMain === 'function') {
-              ctx.win.focusMain();
-            } else {
-              ov.style.display = 'none';
+          if (ov) {
+            ov.tabIndex = -1;
+            if (getComputedStyle(ov).display !== 'none') {
+              if (typeof ctx.win.focusMain === 'function') {
+                ctx.win.focusMain();
+              } else {
+                ov.style.display = 'none';
+              }
             }
           }
+          if (ctx.canvas && ctx.canvas.tabIndex < 0) {
+            ctx.canvas.tabIndex = 0;
+          }
         } catch {}
+        return ctx;
       }
 
-      function buildKeyEvent(type, spec) {
-        const ev = new KeyboardEvent(type, {
+      function buildKeyEvent(type, spec, targetWin) {
+        const EventCtor = (targetWin && targetWin.KeyboardEvent) || KeyboardEvent;
+        const ev = new EventCtor(type, {
           key: spec.key,
           code: spec.code,
           keyCode: spec.keyCode,
@@ -547,13 +439,12 @@
         return ev;
       }
 
-      // Envia evento único sem roubar foco nem quebrar captura de toque no celular
+      // Envia evento único direto ao canvas/documento do emulador (SDL2)
       function dispatchSinglePropagatedKey(action, type) {
         const spec = KEY_SPECS[action];
         if (!spec) return;
-        unlockOverlayIfShown();
-        const ctx = getGameContext();
-        const ev = buildKeyEvent(type, spec);
+        const ctx = unlockOverlayIfShown() || getGameContext();
+        const ev = buildKeyEvent(type, spec, ctx && ctx.win);
         if (ctx) {
           const target = ctx.canvas || ctx.doc || ctx.win;
           try {
@@ -567,13 +458,13 @@
       }
 
       function setVisualPressed(action, active) {
+        if (!showMobilePad) return;
         document.querySelectorAll(`[data-action="${action}"]`).forEach((el) => {
           el.classList.toggle('pressed', active);
         });
       }
 
       let hasMovedMario = false;
-      let titleEnterSent = false;
 
       function commitRelease(action) {
         const pending = releaseTimers.get(action);
@@ -590,11 +481,16 @@
 
       function setActionPressed(action, active, immediate) {
         if (!action || !KEY_SPECS[action]) return;
-        if (active && DPAD_DIRS.includes(action)) {
+        if (
+          active &&
+          (action === 'up' ||
+            action === 'down' ||
+            action === 'left' ||
+            action === 'right' ||
+            action === 'attack' ||
+            action === 'crouch')
+        ) {
           hasMovedMario = true;
-        }
-        if (active && action === 'start') {
-          titleEnterSent = true;
         }
 
         if (active) {
@@ -635,41 +531,121 @@
         }
       }
 
-      // Suporte ao controle do Amazon Fire TV Stick / Android TV:
-      // - Setas do controle (Arrow* / DPAD 19..22) -> mover o Mario
-      // - Botão do meio (Enter / Select / DPAD_CENTER 13 / 23) -> pular (tecla X)
-      // - Botão Play/Pause (179) -> Start
-      function resolveFireStickAction(key, keyCode) {
-        if (key === 'ArrowUp' || key === 'Up' || keyCode === 38 || keyCode === 19) return 'up';
-        if (key === 'ArrowDown' || key === 'Down' || keyCode === 40 || keyCode === 20) return 'down';
-        if (key === 'ArrowLeft' || key === 'Left' || keyCode === 37 || keyCode === 21) return 'left';
-        if (key === 'ArrowRight' || key === 'Right' || keyCode === 39 || keyCode === 22) return 'right';
+      // Suporte direto ao controle do Amazon Fire TV Stick / Android TV (sem joystick mobile):
+      // - Setas / D-pad do controle -> mover o Mario
+      // - Botão do meio (Enter / Select / OK / DPadCenter) -> pular (X) e entrar na tela inicial
+      // - Botão Play/Pause ou Menu -> Start
+      // - Avançar / Retroceder -> Ação (C) / Agachar (Espaço)
+      function resolveFireStickAction(key, keyCode, code) {
+        if (
+          key === 'ArrowUp' ||
+          key === 'Up' ||
+          key === 'DPadUp' ||
+          code === 'ArrowUp' ||
+          code === 'DPadUp' ||
+          keyCode === 38 ||
+          keyCode === 19
+        ) {
+          return 'up';
+        }
+        if (
+          key === 'ArrowDown' ||
+          key === 'Down' ||
+          key === 'DPadDown' ||
+          code === 'ArrowDown' ||
+          code === 'DPadDown' ||
+          keyCode === 40 ||
+          keyCode === 20
+        ) {
+          return 'down';
+        }
+        if (
+          key === 'ArrowLeft' ||
+          key === 'Left' ||
+          key === 'DPadLeft' ||
+          code === 'ArrowLeft' ||
+          code === 'DPadLeft' ||
+          keyCode === 37 ||
+          keyCode === 21
+        ) {
+          return 'left';
+        }
+        if (
+          key === 'ArrowRight' ||
+          key === 'Right' ||
+          key === 'DPadRight' ||
+          code === 'ArrowRight' ||
+          code === 'DPadRight' ||
+          keyCode === 39 ||
+          keyCode === 22
+        ) {
+          return 'right';
+        }
         if (
           key === 'Enter' ||
           key === 'NumpadEnter' ||
           key === 'Select' ||
           key === 'Accept' ||
+          key === 'Ok' ||
+          key === 'OK' ||
+          key === 'DPadCenter' ||
+          code === 'Enter' ||
+          code === 'NumpadEnter' ||
+          code === 'Select' ||
+          code === 'DPadCenter' ||
           keyCode === 13 ||
-          keyCode === 23
+          keyCode === 23 ||
+          (keyCode === 66 && (key === 'Enter' || key === 'Unidentified' || !key))
         ) {
           return 'jump';
         }
-        if (key === 'MediaPlayPause' || keyCode === 179) return 'start';
+        if (
+          key === 'MediaPlayPause' ||
+          key === 'MediaPlay' ||
+          key === 'MediaPause' ||
+          key === 'ContextMenu' ||
+          keyCode === 179 ||
+          (keyCode === 82 && (key === 'ContextMenu' || key === 'Unidentified' || !key))
+        ) {
+          return 'start';
+        }
+        if (key === 'MediaFastForward' || key === 'MediaTrackNext' || keyCode === 228) {
+          return 'attack';
+        }
+        if (key === 'MediaRewind' || key === 'MediaTrackPrevious' || keyCode === 227) {
+          return 'crouch';
+        }
         return null;
+      }
+
+      function isGameBooted(ctx) {
+        try {
+          return Boolean(ctx && ctx.win && ctx.win.Module && ctx.win.Module.HEAP8);
+        } catch {
+          return false;
+        }
       }
 
       function handleRemoteEvent(e, isDown) {
         if (e && (e.__psTouch || e.__nk)) return false;
-        const action = resolveFireStickAction(e.key || '', e.keyCode || e.which || 0);
+        const action = resolveFireStickAction(
+          e.key || '',
+          e.keyCode || e.which || 0,
+          e.code || ''
+        );
         if (!action) return false;
         if (typeof e.preventDefault === 'function') e.preventDefault();
         if (typeof e.stopPropagation === 'function') e.stopPropagation();
-        if (isDown && action === 'jump' && !titleEnterSent && !hasMovedMario) {
-          titleEnterSent = true;
-          setTimeout(() => {
-            dispatchSinglePropagatedKey('start', 'keydown');
-            setTimeout(() => dispatchSinglePropagatedKey('start', 'keyup'), 110);
-          }, 160);
+        bindInnerRemoteListeners();
+        if (isDown && action === 'jump' && !hasMovedMario) {
+          const ctx = getGameContext();
+          if (isGameBooted(ctx)) {
+            setTimeout(() => {
+              if (hasMovedMario) return;
+              dispatchSinglePropagatedKey('start', 'keydown');
+              setTimeout(() => dispatchSinglePropagatedKey('start', 'keyup'), 110);
+            }, 160);
+          }
         }
         setActionPressed(action, isDown, false);
         return true;
@@ -677,11 +653,14 @@
 
       window.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
       window.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
+      document.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
+      document.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
       window.addEventListener('message', (e) => {
         if (!e.data || e.data.type !== 'ps-remote-key') return;
         handleRemoteEvent(
           {
             key: e.data.key || '',
+            code: e.data.code || '',
             keyCode: e.data.keyCode || 0,
             which: e.data.keyCode || 0,
           },
@@ -692,20 +671,30 @@
       function bindInnerRemoteListeners() {
         try {
           const win = iframe.contentWindow;
-          if (!win || win.__psRemoteBound) return;
+          const doc = win && win.document;
+          if (!win || !doc || win.__psRemoteBound) return;
           win.__psRemoteBound = true;
           win.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
           win.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
+          doc.addEventListener('keydown', (e) => handleRemoteEvent(e, true), true);
+          doc.addEventListener('keyup', (e) => handleRemoteEvent(e, false), true);
         } catch {}
       }
 
+      function scheduleFocusAndBind() {
+        [350, 900, 1800, 3200, 5500, 8500, 11500].forEach((ms) => {
+          setTimeout(() => {
+            focusGameOnce();
+            bindInnerRemoteListeners();
+          }, ms);
+        });
+      }
+
       // Auto-desbloquear tela inicial do emulador quando o iframe carregar
-      iframe.addEventListener('load', () => {
-        setTimeout(() => {
-          focusGameOnce();
-          bindInnerRemoteListeners();
-        }, 450);
-      });
+      iframe.addEventListener('load', scheduleFocusAndBind);
+      if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') {
+        scheduleFocusAndBind();
+      }
 
       // D-pad contínuo por coordenadas (toque real multi-touch + mouse)
       let dpadTouchId = null;

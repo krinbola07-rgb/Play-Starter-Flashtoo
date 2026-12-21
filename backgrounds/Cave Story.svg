@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#191d42"/>
+      <stop offset="56%" stop-color="#31419c"/>
+      <stop offset="100%" stop-color="#0a0c1d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="68%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#74c0fc" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#364fc7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <circle cx="870" cy="274" r="380" fill="url(#glow)"/>
+  <polygon points="180,0 245,0 212,310" fill="#74c0fc" opacity="0.2"/>
+  <polygon points="940,0 1030,0 985,350" fill="#74c0fc" opacity="0.22"/>
+  <polygon points="620,0 675,0 648,220" fill="#d0ebff" opacity="0.16"/>
+  <g fill="#ffffff" opacity="0.65">
+    <rect x="140" y="100" width="6" height="6"/><rect x="380" y="170" width="5" height="5"/>
+    <rect x="740" y="88" width="6" height="6"/><rect x="1120" y="160" width="6" height="6"/>
+  </g>
+  <path d="M0 440 L180 440 L180 390 L330 390 L330 460 L540 460 L540 370 L740 370 L740 460 L960 460 L960 400 L1100 400 L1100 445 L1280 445 L1280 720 L0 720 Z" fill="#0d1024"/>
+</svg>

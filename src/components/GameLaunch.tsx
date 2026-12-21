@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Gamepad2, X } from 'lucide-react';
 import { unlockAudio } from '../lib/psAudio';
+import { getGameControlProfile } from '../lib/gameControls';
 import { injectSafeUgcCsp, sanitizeCssImageUrl } from '../lib/securityHelpers';
 import type { TileItem } from '../types/ps';
 import { getBgStyleForGame } from './WaveCanvas';
@@ -60,6 +61,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
   const [pullProgress, setPullProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [showTapHint, setShowTapHint] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   const startYRef = useRef<number | null>(null);
   const maxPullRef = useRef(150);
@@ -76,6 +78,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
       setPullProgress(0);
       setDragging(false);
       setShowTapHint(false);
+      setControlsOpen(false);
       const isCoarsePointer =
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
@@ -187,6 +190,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
 
   const readyToExit = pullProgress >= 0.86;
   const pullPx = Math.round(pullProgress * maxPullRef.current);
+  const controlProfile = game ? getGameControlProfile(game.url, game.name) : null;
 
   return (
     <>
@@ -330,7 +334,65 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
                 <span className="ps-pull-hint">Puxe até embaixo para sair</span>
               )}
             </button>
+
+            <button
+              type="button"
+              id="psctrlbtn"
+              tabIndex={-1}
+              className={`ps-ctrl-fab${controlsOpen ? ' on' : ''}`}
+              aria-expanded={controlsOpen}
+              aria-label="Ver controles do jogo"
+              onClick={() => {
+                unlockAudio();
+                setControlsOpen((prev) => !prev);
+              }}
+            >
+              <Gamepad2 size={14} aria-hidden="true" />
+              <span>Controles</span>
+            </button>
           </div>
+
+          {controlsOpen && controlProfile && (
+            <div
+              className="ps-ctrl-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Controles de ${game.name}`}
+              onClick={() => setControlsOpen(false)}
+            >
+              <div className="ps-ctrl-sheet" onClick={(e) => e.stopPropagation()}>
+                <div className="ps-ctrl-head">
+                  <div className="ps-ctrl-title-wrap">
+                    <strong>{game.name}</strong>
+                    <span className={`ps-ctrl-mode mode-${controlProfile.mode}`}>
+                      {controlProfile.modeLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ps-ctrl-close"
+                    aria-label="Fechar controles"
+                    onClick={() => setControlsOpen(false)}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <p className="ps-ctrl-summary">{controlProfile.summary}</p>
+
+                <div className="ps-ctrl-grid">
+                  {controlProfile.bindings.map((b) => (
+                    <div key={`${b.input}-${b.action}`} className="ps-ctrl-row">
+                      <span className="ps-ctrl-key">{b.input}</span>
+                      <span className="ps-ctrl-act">{b.action}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="ps-ctrl-tip">{controlProfile.tip}</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>

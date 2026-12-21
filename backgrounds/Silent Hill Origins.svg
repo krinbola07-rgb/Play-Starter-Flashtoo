@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="fog" cx="62%" cy="44%" r="68%">
+      <stop offset="0%" stop-color="#6b252a"/>
+      <stop offset="50%" stop-color="#281014"/>
+      <stop offset="100%" stop-color="#090406"/>
+    </radialGradient>
+    <radialGradient id="beam" cx="65%" cy="45%" r="36%">
+      <stop offset="0%" stop-color="#ffdda3" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#d46b3e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#fog)"/>
+  <ellipse cx="832" cy="324" rx="410" ry="270" fill="url(#beam)"/>
+  <path d="M620 0 L1060 0 L955 410 L725 410 Z" fill="#14080a" opacity="0.65"/>
+  <rect x="730" y="160" width="220" height="250" fill="#2c1215" stroke="#5c262b" stroke-width="6"/>
+  <rect x="758" y="192" width="164" height="78" fill="#100608" stroke="#7c3337" stroke-width="3"/>
+  <path d="M0 570 L725 410 L955 410 L1280 570 L1280 720 L0 720 Z" fill="#0d0608"/>
+  <g fill="#ffffff" opacity="0.14">
+    <circle cx="220" cy="140" r="3"/><circle cx="480" cy="210" r="2.5"/><circle cx="960" cy="120" r="3"/>
+    <circle cx="1120" cy="280" r="2.8"/><circle cx="320" cy="360" r="2.2"/><circle cx="640" cy="95" r="2"/>
+  </g>
+</svg>

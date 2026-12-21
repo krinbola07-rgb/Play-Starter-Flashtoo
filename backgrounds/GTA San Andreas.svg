@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bgSky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#140c06"/>
+      <stop offset="46%" stop-color="#7c3e12"/>
+      <stop offset="76%" stop-color="#d98220"/>
+      <stop offset="100%" stop-color="#0f180e"/>
+    </linearGradient>
+    <radialGradient id="bgSun" cx="68%" cy="56%" r="34%">
+      <stop offset="0%" stop-color="#ffe7a3" stop-opacity="0.92"/>
+      <stop offset="42%" stop-color="#f59e0b" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leftFade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0b0d09" stop-opacity="0.88"/>
+      <stop offset="55%" stop-color="#0b0d09" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0b0d09" stop-opacity="0.2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bgSky)"/>
+  <circle cx="870" cy="402" r="340" fill="url(#bgSun)"/>
+  <circle cx="870" cy="402" r="145" fill="#ffd97a" opacity="0.72"/>
+  <!-- Hills & Vinewood ridge -->
+  <path d="M0 540 Q260 440 520 500 T1060 470 Q1180 450 1280 490 L1280 720 L0 720 Z" fill="#1b150e" opacity="0.82"/>
+  <!-- City skyline -->
+  <path d="M0 570 L80 570 L80 520 L130 520 L130 555 L205 555 L205 495 L268 495 L268 548 L350 548 L350 510 L405 510 L405 562 L510 562 L510 505 L560 505 L560 475 L615 475 L615 538 L715 538 L715 488 L768 488 L768 442 L822 442 L822 508 L890 508 L890 468 L948 468 L948 532 L1035 532 L1035 492 L1102 492 L1102 545 L1185 545 L1185 512 L1280 512 L1280 720 L0 720 Z" fill="#0e100b"/>
+  <!-- Palm trees framing right side -->
+  <g fill="#090c08">
+    <path d="M1080 720 C1060 570 1030 430 985 245 L1008 238 C1058 424 1090 564 1112 720 Z"/>
+    <path d="M998 242 C1060 194 1126 190 1192 224 C1126 214 1064 222 1006 258 Z"/>
+    <path d="M996 238 C1022 152 1072 108 1140 94 C1082 128 1038 172 1008 248 Z"/>
+    <path d="M992 240 C948 154 886 112 812 110 C878 136 930 180 980 250 Z"/>
+    <path d="M988 248 C918 210 848 214 786 254 C848 240 912 242 978 266 Z"/>
+
+    <path d="M1215 720 C1202 610 1185 510 1158 380 L1176 376 C1206 506 1226 606 1240 720 Z"/>
+    <path d="M1166 378 C1208 338 1252 336 1280 356 L1280 374 C1248 360 1208 362 1172 390 Z"/>
+    <path d="M1164 378 C1128 326 1082 302 1030 304 C1078 322 1118 348 1154 388 Z"/>
+    <path d="M1166 376 C1180 318 1212 284 1256 274 C1218 298 1192 332 1174 384 Z"/>
+  </g>
+  <!-- Grove street horizon line -->
+  <rect x="0" y="572" width="1280" height="4" fill="#40916c" opacity="0.5"/>
+  <rect width="1280" height="720" fill="url(#leftFade)"/>
+</svg>

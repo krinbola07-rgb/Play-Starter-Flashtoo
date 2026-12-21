@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4d3216"/>
+      <stop offset="48%" stop-color="#b87725"/>
+      <stop offset="100%" stop-color="#15100b"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff3bf"/>
+      <stop offset="100%" stop-color="#f0a500"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#sky)"/>
+  <g fill="#21160d">
+    <rect x="18" y="135" width="76" height="230"/><rect x="108" y="95" width="68" height="270"/>
+    <rect x="424" y="108" width="74" height="257"/><rect x="512" y="150" width="72" height="215"/>
+  </g>
+  <polygon points="0,600 228,318 372,318 600,600" fill="#18130e"/>
+  <polygon points="292,318 308,318 326,600 274,600" fill="#f5c451" opacity="0.65"/>
+  <polygon points="0,560 228,318 242,318 52,600" fill="#e89a2c" opacity="0.35"/>
+  <polygon points="600,560 372,318 358,318 548,600" fill="#e89a2c" opacity="0.35"/>
+  <circle cx="300" cy="245" r="118" fill="none" stroke="#ffd43b" stroke-width="5" stroke-dasharray="14 8" opacity="0.6"/>
+  <path d="M220 265 A85 85 0 0 1 380 265" fill="none" stroke="#ff6b35" stroke-width="10" stroke-linecap="round"/>
+  <line x1="300" y1="265" x2="364" y2="210" stroke="#fff3bf" stroke-width="5" stroke-linecap="round"/>
+  <rect x="0" y="380" width="600" height="220" fill="#0d0906" opacity="0.72"/>
+  <text x="300" y="438" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="40" letter-spacing="8" fill="#ffe8a3">NEED FOR SPEED</text>
+  <text x="300" y="504" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="68" letter-spacing="3" fill="url(#gold)" stroke="#000" stroke-width="6" paint-order="stroke">MOST</text>
+  <text x="300" y="562" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="62" letter-spacing="6" fill="#ffffff" stroke="#000" stroke-width="6" paint-order="stroke">WANTED</text>
+</svg>

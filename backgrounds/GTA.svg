@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="gbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#170f21"/>
+      <stop offset="48%" stop-color="#1c1614"/>
+      <stop offset="100%" stop-color="#112119"/>
+    </linearGradient>
+    <radialGradient id="amber" cx="76%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pink" cx="28%" cy="64%" r="46%">
+      <stop offset="0%" stop-color="#e83e8c" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#e83e8c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#gbg)"/>
+  <rect width="1280" height="720" fill="url(#amber)"/>
+  <rect width="1280" height="720" fill="url(#pink)"/>
+  <!-- Angled comic panel lines -->
+  <g stroke="#f59e0b" stroke-width="2" opacity="0.16">
+    <line x1="620" y1="0" x2="480" y2="720"/>
+    <line x1="940" y1="0" x2="800" y2="720"/>
+    <line x1="0" y1="360" x2="1280" y2="360"/>
+  </g>
+  <!-- City horizon silhouette -->
+  <path d="M0 580 L110 580 L110 520 L180 520 L180 555 L260 555 L260 490 L330 490 L330 540 L440 540 L440 500 L505 500 L505 462 L575 462 L575 535 L690 535 L690 485 L765 485 L765 440 L835 440 L835 505 L930 505 L930 470 L995 470 L995 532 L1110 532 L1110 495 L1185 495 L1185 552 L1280 552 L1280 720 L0 720 Z" fill="#08090c" opacity="0.88"/>
+  <!-- Watermark GTA typography -->
+  <text x="980" y="340" text-anchor="middle" fill="#fff" opacity="0.05" font-family="Impact, 'Arial Black', sans-serif" font-size="260" letter-spacing="16">GTA</text>
+</svg>

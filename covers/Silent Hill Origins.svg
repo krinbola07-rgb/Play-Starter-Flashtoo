@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <radialGradient id="fog" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#6b252a"/>
+      <stop offset="48%" stop-color="#2b1216"/>
+      <stop offset="100%" stop-color="#0b0608"/>
+    </radialGradient>
+    <radialGradient id="beam" cx="50%" cy="48%" r="40%">
+      <stop offset="0%" stop-color="#ffdda3" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#d46b3e" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e0d10"/>
+      <stop offset="100%" stop-color="#080406"/>
+    </linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <rect width="600" height="600" fill="url(#fog)"/>
+  <path d="M160 0 L440 0 L370 320 L230 320 Z" fill="#170a0d" opacity="0.72"/>
+  <rect x="230" y="130" width="140" height="190" fill="#2c1215" stroke="#5c262b" stroke-width="5"/>
+  <rect x="248" y="152" width="104" height="58" fill="#100608" stroke="#7c3337" stroke-width="3"/>
+  <path d="M0 440 L230 320 L370 320 L600 440 L600 600 L0 600 Z" fill="url(#floor)"/>
+  <line x1="0" y1="0" x2="230" y2="130" stroke="#471d22" stroke-width="4" opacity="0.65"/>
+  <line x1="600" y1="0" x2="370" y2="130" stroke="#471d22" stroke-width="4" opacity="0.65"/>
+  <ellipse cx="300" cy="285" rx="220" ry="180" fill="url(#beam)" filter="url(#blur)"/>
+  <circle cx="300" cy="260" r="95" fill="none" stroke="#ffcca0" stroke-opacity="0.16" stroke-width="3"/>
+  <g fill="#ffffff" opacity="0.16">
+    <circle cx="110" cy="120" r="2.2"/><circle cx="480" cy="95" r="2.8"/><circle cx="520" cy="240" r="1.9"/>
+    <circle cx="88" cy="310" r="2.4"/><circle cx="360" cy="82" r="2.0"/><circle cx="215" cy="92" r="1.8"/>
+    <circle cx="425" cy="350" r="2.3"/><circle cx="170" cy="385" r="1.7"/><circle cx="315" cy="165" r="1.5"/>
+  </g>
+  <rect x="0" y="395" width="600" height="205" fill="url(#floor)" opacity="0.72"/>
+  <text x="300" y="458" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" letter-spacing="6" fill="#f5e3d8">SILENT HILL</text>
+  <line x1="120" y1="478" x2="480" y2="478" stroke="#d94f4f" stroke-width="3"/>
+  <text x="300" y="528" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="38" font-weight="300" letter-spacing="14" fill="#ffb899">ORIGINS</text>
+</svg>

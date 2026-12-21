@@ -5,12 +5,38 @@
     "c1": "#d92b2b",
     "c2": "#0d2b7a"
   },
-  "GTA Vice City": {
+  "GTA": {
+    "name": "GTA",
+    "desc": "Pasta com a coleção completa: GTA: San Andreas, GTA: Vice City, GTA: Chinatown Wars e GTA 2.",
+    "c1": "#f08c00",
+    "c2": "#16111c"
+  },
+  "GTA/GTA San Andreas": {
+    "name": "GTA: San Andreas",
+    "desc": "Port 3D de Los Santos com campanha (webandreas) e modo online (SA-MP). Abre em aba própria para liberar memória 3D e controles touch completos.",
+    "c1": "#d98c24",
+    "c2": "#172116"
+  },
+  "GTA/GTA Vice City": {
     "name": "GTA: Vice City",
     "desc": "Aventura em mundo aberto 3D na cidade neon de Vice City com carros, missões, rádio e controles completos de toque.",
     "c1": "#e83e8c",
     "c2": "#1c0b3b",
     "url": "https://gtavc.projetoescola.com/"
+  },
+  "GTA/GTA Chinatown Wars": {
+    "name": "GTA: Chinatown Wars",
+    "desc": "Mundo aberto da Rockstar em Liberty City via PPSSPP Web com controles PSP completos de toque.",
+    "c1": "#d93b2b",
+    "c2": "#18242b",
+    "url": "https://gta-chinatown-wars.pages.dev/"
+  },
+  "GTA/GTA 2": {
+    "name": "GTA 2",
+    "desc": "O clássico jogo de ação e mundo aberto da Rockstar direto no navegador com suporte a controle e teclado.",
+    "c1": "#e09f1f",
+    "c2": "#12161f",
+    "url": "https://m1stermo.github.io/gta2/"
   },
   "Zelda Ocarina of Time": {
     "name": "Zelda: Ocarina of Time",
@@ -32,5 +58,26 @@
     "c1": "#4e9a2e",
     "c2": "#162e11",
     "url": "https://rgc.zone/ports/minecraft061/index.html"
+  },
+  "Silent Hill Origins": {
+    "name": "Silent Hill: Origins",
+    "desc": "Clássico de terror e sobrevivência com dois analógicos virtuais e botões PlayStation (△ ○ □ ✕) na tela.",
+    "c1": "#8f2428",
+    "c2": "#14090b",
+    "url": "https://silenthillorigins.zeliaopen.space/"
+  },
+  "Cave Story": {
+    "name": "Cave Story",
+    "desc": "Aventura icônica de plataforma e ação com inicialização instantânea, analógico virtual e botões touch nativos.",
+    "c1": "#4c5fd5",
+    "c2": "#11142c",
+    "url": "https://rgc.zone/ports/cavestory/index.html"
+  },
+  "Need for Speed Most Wanted": {
+    "name": "Need for Speed: Most Wanted",
+    "desc": "Corridas de rua lendárias em 3D com perseguições policiais e suporte a controle Bluetooth e teclado.",
+    "c1": "#d99226",
+    "c2": "#1b140d",
+    "url": "https://iker3329.github.io/nfsmw-webport/"
   }
 }

@@ -25,8 +25,8 @@
         },
         "photoUrl": {
           "type": "string",
-          "maxLength": 512,
-          "description": "Optional profile avatar URL."
+          "maxLength": 65000,
+          "description": "Optional profile avatar URL, canonical preset ref, or compact JPEG/PNG/WebP data URI."
         },
         "createdAt": {
           "type": "string",
@@ -60,8 +60,13 @@
         },
         "photoUrl": {
           "type": "string",
-          "maxLength": 512,
-          "description": "Optional profile avatar URL."
+          "maxLength": 65000,
+          "description": "Optional profile avatar URL, canonical preset ref, or compact JPEG/PNG/WebP data URI."
+        },
+        "bannerUrl": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Optional profile banner URL, canonical preset ref, or compact JPEG/PNG/WebP data URI visible to other players."
         },
         "bio": {
           "type": "string",

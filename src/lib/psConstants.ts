@@ -1,4 +1,5 @@
 import type { SettingsState } from '../types/ps';
+import { SECRET_THEMES } from './secretTutorialEasterEgg';
 
 export const DEF_SETTINGS: SettingsState = {
   sound: true,
@@ -20,13 +21,35 @@ export const DEF_SETTINGS: SettingsState = {
   gamebg: true,
 };
 
-export const THEMES = [
-  { n: 'Azul', a: '#0f3f9a', b: '#0a2d78', c: '#061a4d', r: [60, 130, 255] as [number, number, number] },
-  { n: 'Roxo', a: '#4a1a9a', b: '#2e0f78', c: '#17063f', r: [160, 100, 255] as [number, number, number] },
-  { n: 'Verde', a: '#0c6b55', b: '#094d44', c: '#042a29', r: [60, 220, 170] as [number, number, number] },
-  { n: 'Vermelho', a: '#9a1a2a', b: '#6e1020', c: '#3a0710', r: [255, 110, 120] as [number, number, number] },
-  { n: 'Noturno', a: '#1b1d2b', b: '#10121c', c: '#07080e', r: [120, 130, 190] as [number, number, number] },
+export interface PsThemeEntry {
+  n: string;
+  a: string;
+  b: string;
+  c: string;
+  r: [number, number, number];
+  secretId?: string;
+}
+
+export const THEMES: PsThemeEntry[] = [
+  { n: 'Azul', a: '#0f3f9a', b: '#0a2d78', c: '#061a4d', r: [60, 130, 255] },
+  { n: 'Roxo', a: '#4a1a9a', b: '#2e0f78', c: '#17063f', r: [160, 100, 255] },
+  { n: 'Verde', a: '#0c6b55', b: '#094d44', c: '#042a29', r: [60, 220, 170] },
+  { n: 'Vermelho', a: '#9a1a2a', b: '#6e1020', c: '#3a0710', r: [255, 110, 120] },
+  { n: 'Noturno', a: '#1b1d2b', b: '#10121c', c: '#07080e', r: [120, 130, 190] },
 ];
+
+export function getThemesForUnlocked(unlockedIds: readonly string[]): PsThemeEntry[] {
+  const unlockedSet = new Set(unlockedIds);
+  const extras = SECRET_THEMES.filter((t) => unlockedSet.has(t.id)).map((t) => ({
+    n: `${t.n} ★`,
+    a: t.a,
+    b: t.b,
+    c: t.c,
+    r: t.r,
+    secretId: t.id,
+  }));
+  return [...THEMES, ...extras];
+}
 
 export const ACCENTS = [
   { n: 'Branco', b: '#ffffff', g: '110,190,255' },

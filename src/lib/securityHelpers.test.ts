@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CLOUD_AVATAR_MAX_CHARS,
   DEFAULT_PRIVACY,
   NAME_CHANGE_COOLDOWN_MS,
   formatNameCooldownPt,
@@ -8,6 +9,7 @@ import {
   injectSafeUgcCsp,
   loadPrivacySettings,
   normalizePrivacySettings,
+  sanitizeCloudProfileMedia,
   sanitizeCssImageUrl,
   sanitizePhotoUrl,
   savePrivacySettings,
@@ -34,6 +36,23 @@ test('sanitizePhotoUrl rejects non-https, data urls, long strings, and CSS break
   assert.equal(sanitizePhotoUrl('data:image/png;base64,AAAA'), '');
   assert.equal(sanitizePhotoUrl('https://cdn.example.com/a"b.png'), '');
   assert.equal(sanitizePhotoUrl(`https://cdn.example.com/${'a'.repeat(520)}`), '');
+});
+
+test('sanitizeCloudProfileMedia accepts canonical presets, compact raster data URLs, and https', () => {
+  assert.equal(sanitizeCloudProfileMedia('preset:saga-cobalt-knight'), 'preset:saga-cobalt-knight');
+  assert.equal(sanitizeCloudProfileMedia('preset:game-banner-game_1'), 'preset:game-banner-game_1');
+  assert.equal(sanitizeCloudProfileMedia('preset:../bad'), '');
+  assert.equal(
+    sanitizeCloudProfileMedia('data:image/jpeg;base64,/9j/4AAQSkZJRg==', CLOUD_AVATAR_MAX_CHARS),
+    'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+  );
+  assert.equal(sanitizeCloudProfileMedia('data:image/svg+xml;base64,PHN2Zz4='), '');
+  assert.equal(
+    sanitizeCloudProfileMedia(`data:image/jpeg;base64,${'A'.repeat(100)}`, 40),
+    '',
+  );
+  assert.equal(sanitizeCloudProfileMedia('https://cdn.example.com/avatar.jpg'), 'https://cdn.example.com/avatar.jpg');
+  assert.equal(sanitizeCloudProfileMedia('javascript:alert(1)'), '');
 });
 
 test('7-day name change cooldown state and formatting', () => {

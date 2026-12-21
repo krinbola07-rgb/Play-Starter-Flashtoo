@@ -268,7 +268,7 @@ export const GameLaunch: React.FC<GameLaunchProps> = ({
               src={game.url || 'about:blank'}
               sandbox={game.sandboxed ? 'allow-scripts allow-pointer-lock' : undefined}
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock"
+              allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock; pointer-lock"
               onLoad={() => {
                 const isCoarse =
                   typeof window !== 'undefined' &&

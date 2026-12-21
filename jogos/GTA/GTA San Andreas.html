@@ -8,149 +8,148 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
-      min-height: 100%;
       height: 100%;
-      background: #120d08;
+      background: #0c0905;
       color: #f8f4ed;
       font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-      overflow-x: hidden;
-      overflow-y: auto;
-      -webkit-tap-highlight-color: transparent;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
       touch-action: auto;
     }
-    .bg {
+    #loader {
       position: fixed;
       inset: 0;
-      background:
-        linear-gradient(90deg, rgba(11, 10, 8, 0.92) 0%, rgba(16, 13, 9, 0.72) 52%, rgba(16, 13, 9, 0.56) 100%),
-        url('../../backgrounds/GTA%20San%20Andreas.svg') center/cover no-repeat,
-        radial-gradient(circle at 74% 48%, #c97218 0%, #1a120b 68%);
-      z-index: 0;
-    }
-    .wrap {
-      position: relative;
-      z-index: 1;
-      min-height: 100%;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 68px 24px 28px;
-    }
-    .panel {
-      width: 100%;
-      max-width: 720px;
-      display: grid;
-      grid-template-columns: 168px 1fr;
-      gap: 24px;
-      align-items: center;
-      background: rgba(14, 12, 10, 0.78);
-      border: 1px solid rgba(244, 179, 66, 0.32);
-      border-radius: 22px;
+      gap: 14px;
       padding: 24px;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+      text-align: center;
+      background:
+        linear-gradient(180deg, rgba(14, 10, 5, 0.72) 0%, rgba(12, 9, 5, 0.94) 100%),
+        url('../../backgrounds/GTA%20San%20Andreas.jpg') center/cover no-repeat,
+        radial-gradient(circle at 50% 42%, #4a2a0b 0%, #0c0905 72%);
+      z-index: 2;
+      transition: opacity 0.35s ease;
     }
-    .cover {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      border-radius: 16px;
-      object-fit: cover;
-      border: 2px solid rgba(244, 179, 66, 0.45);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .ring {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.16);
+      border-top-color: #f59e0b;
+      animation: spin 0.9s linear infinite;
     }
-    .kicker {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: #86efac;
-      margin-bottom: 6px;
-    }
-    h1 {
-      font-size: clamp(24px, 4vw, 34px);
-      line-height: 1.08;
-      letter-spacing: -0.02em;
-      color: #fff;
-      margin-bottom: 10px;
-    }
-    p {
-      font-size: 14px;
-      line-height: 1.5;
-      color: rgba(248, 244, 237, 0.82);
-      margin-bottom: 18px;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .btn {
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loader strong { font-size: 19px; letter-spacing: 0.03em; }
+    #loader span { font-size: 13px; color: rgba(255, 255, 255, 0.78); max-width: 420px; line-height: 1.45; }
+    .mode-bar {
+      position: fixed;
+      top: max(4px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
+      z-index: 10;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 12px 18px;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 800;
-      text-decoration: none;
-      transition: transform 0.12s ease, filter 0.12s ease;
+      gap: 4px;
+      padding: 3px;
+      background: rgba(8, 12, 24, 0.88);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
-    .btn:active { transform: scale(0.97); }
-    .btn-primary {
-      background: linear-gradient(135deg, #f59e0b, #d97706);
-      color: #120c05;
-      box-shadow: 0 8px 22px rgba(245, 158, 11, 0.34);
+    .mode-btn {
+      height: 24px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.82);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
     }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.24);
+    .mode-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+    .mode-btn.on {
+      background: #f59e0b;
+      color: #140d04;
     }
-    .note {
-      margin-top: 12px;
-      margin-bottom: 0;
-      font-size: 12px;
-      color: rgba(248, 244, 237, 0.62);
-    }
-    @media (max-width: 640px) {
-      .wrap { padding: 66px 16px 20px; align-items: flex-start; }
-      .panel { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
-      .cover { width: 96px; height: 96px; }
-      .top-row { display: flex; gap: 14px; align-items: center; }
-      .actions { flex-direction: column; }
-      .btn { width: 100%; }
-    }
-    @media (min-width: 641px) {
-      .top-row { display: contents; }
-      .info { min-width: 0; }
+    iframe {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #0c0905;
+      z-index: 1;
+      touch-action: auto;
     }
   </style>
 </head>
 <body>
-  <div class="bg" aria-hidden="true"></div>
-  <main class="wrap">
-    <section class="panel" aria-label="GTA: San Andreas">
-      <div class="top-row">
-        <img class="cover" src="../../covers/GTA%20San%20Andreas.svg" alt="GTA: San Andreas">
-        <div class="info">
-          <span class="kicker">Los Santos · 3D + Touch</span>
-          <h1>GTA: San Andreas</h1>
-          <p>Escolha o modo abaixo. Esse port abre em uma aba própria para liberar a memória 3D rápida (WebAssembly) e os controles touch completos sem travar.</p>
-          <div class="actions">
-            <a class="btn btn-primary" href="https://webandreas.pages.dev/" target="_blank" rel="noopener noreferrer">
-              Jogar Campanha (webandreas) ↗
-            </a>
-            <a class="btn btn-secondary" href="https://play.samp.directory/" target="_blank" rel="noopener noreferrer">
-              Jogar Online (SA-MP) ↗
-            </a>
-          </div>
-          <p class="note">Na campanha, mantenha <strong>ASSETS: STREAM</strong> e toque em <strong>PLAY</strong> — não precisa enviar arquivos.</p>
-        </div>
-      </div>
-    </section>
-  </main>
+  <div class="mode-bar" role="group" aria-label="Modo do GTA San Andreas">
+    <button type="button" class="mode-btn on" data-mode="campaign">Campanha</button>
+    <button type="button" class="mode-btn" data-mode="samp">SA-MP Online</button>
+  </div>
+
+  <div id="loader">
+    <div class="ring"></div>
+    <strong>GTA: San Andreas</strong>
+    <span id="loader-msg">Carregando Los Santos direto no site (mantenha ASSETS: STREAM e toque em PLAY)...</span>
+  </div>
+
+  <iframe
+    id="game-frame"
+    src="https://webandreas.pages.dev/"
+    allow="gamepad; autoplay; accelerometer; gyroscope; cross-origin-isolated; clipboard-write; screen-wake-lock; pointer-lock"
+    referrerpolicy="strict-origin-when-cross-origin"
+    title="GTA: San Andreas"
+  ></iframe>
+
+  <script>
+    const MODES = {
+      campaign: {
+        url: 'https://webandreas.pages.dev/',
+        msg: 'Carregando Campanha 3D (mantenha ASSETS: STREAM e toque em PLAY)...',
+      },
+      samp: {
+        url: 'https://play.samp.directory/',
+        msg: 'Conectando ao modo SA-MP Online dentro do site...',
+      },
+    };
+    const frame = document.getElementById('game-frame');
+    const loader = document.getElementById('loader');
+    const loaderMsg = document.getElementById('loader-msg');
+    const buttons = Array.from(document.querySelectorAll('.mode-btn'));
+    let activeMode = 'campaign';
+
+    frame.addEventListener('load', () => {
+      loader.classList.add('hidden');
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        try { frame.focus(); } catch {}
+      }
+    });
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.getAttribute('data-mode');
+        if (!nextMode || !MODES[nextMode] || nextMode === activeMode) return;
+        activeMode = nextMode;
+        buttons.forEach((b) => b.classList.toggle('on', b.getAttribute('data-mode') === activeMode));
+        loaderMsg.textContent = MODES[activeMode].msg;
+        loader.classList.remove('hidden');
+        frame.src = MODES[activeMode].url;
+      });
+    });
+  </script>
 </body>
 </html>

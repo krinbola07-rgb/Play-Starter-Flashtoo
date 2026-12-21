@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { COLORS, THEMES } from '../lib/psConstants';
+import { COLORS, type PsThemeEntry, THEMES } from '../lib/psConstants';
 import { sanitizeCssImageUrl } from '../lib/securityHelpers';
 import type { SettingsState, TileItem } from '../types/ps';
 
@@ -8,6 +8,7 @@ interface WaveCanvasProps {
   photo: string;
   selectedItem: TileItem | undefined;
   paused?: boolean;
+  themes?: readonly PsThemeEntry[];
 }
 
 export function getBgStyleForGame(item: TileItem): string {
@@ -25,14 +26,17 @@ export const WaveCanvas: React.FC<WaveCanvasProps> = ({
   photo,
   selectedItem,
   paused = false,
+  themes = THEMES,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgModeRef = useRef(settings.bgMode);
   const themeRef = useRef(settings.theme);
+  const themesRef = useRef(themes);
   const pausedRef = useRef(paused);
 
   bgModeRef.current = settings.bgMode;
   themeRef.current = settings.theme;
+  themesRef.current = themes;
   pausedRef.current = paused;
 
   const [layerState, setLayerState] = useState<{
@@ -101,7 +105,8 @@ export const WaveCanvas: React.FC<WaveCanvasProps> = ({
 
     const draw = (t: number) => {
       if (stopped) return;
-      const T = THEMES[themeRef.current] || THEMES[0];
+      const list = themesRef.current;
+      const T = list[themeRef.current] || list[0] || THEMES[0];
       const w = cv.width;
       const h = cv.height;
       const g = cx.createLinearGradient(0, 0, w, h);
@@ -142,7 +147,7 @@ export const WaveCanvas: React.FC<WaveCanvasProps> = ({
 
   const C1 = COLORS[settings.c1] || COLORS[0];
   const C2 = COLORS[settings.c2] || COLORS[1];
-  const T = THEMES[settings.theme] || THEMES[0];
+  const T = themes[settings.theme] || themes[0] || THEMES[0];
 
   const cbgStyle: React.CSSProperties = {
     display: settings.bgMode === 0 ? 'none' : 'block',

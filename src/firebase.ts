@@ -33,11 +33,13 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { MAX_BIO_LENGTH, moderateBio } from './lib/bioModeration';
 import { normalizePlayerName, toNameLookupKey } from './lib/normalizeName';
 import {
+  CLOUD_AVATAR_MAX_CHARS,
+  CLOUD_BANNER_MAX_CHARS,
   formatNameCooldownPt,
   getNameChangeCooldownState,
   normalizePrivacySettings,
   type PrivacySettings,
-  sanitizePhotoUrl as sanitizeStrictPhotoUrl,
+  sanitizeCloudProfileMedia,
 } from './lib/securityHelpers';
 import {
   ACTIVE_SESSION_UID_KEY,
@@ -220,6 +222,7 @@ export interface PublicProfileRecord {
   uid: string;
   accountName: string;
   photoUrl?: string;
+  bannerUrl?: string;
   bio: string;
   status: PlayerStatus;
   currentGame: string;
@@ -515,7 +518,12 @@ export async function hashName(name: string): Promise<string> {
 }
 
 function sanitizePhotoUrl(url?: string | null): string | undefined {
-  const safe = sanitizeStrictPhotoUrl(url);
+  const safe = sanitizeCloudProfileMedia(url, CLOUD_AVATAR_MAX_CHARS);
+  return safe || undefined;
+}
+
+function sanitizeBannerUrl(url?: string | null): string | undefined {
+  const safe = sanitizeCloudProfileMedia(url, CLOUD_BANNER_MAX_CHARS);
   return safe || undefined;
 }
 
@@ -528,6 +536,7 @@ function mapPublicProfile(uid: string, data: Record<string, unknown>): PublicPro
     uid: String(data.uid || uid),
     accountName: normalizePlayerName(String(data.accountName || 'Player')) || 'Player',
     photoUrl: sanitizePhotoUrl(typeof data.photoUrl === 'string' ? data.photoUrl : undefined),
+    bannerUrl: sanitizeBannerUrl(typeof data.bannerUrl === 'string' ? data.bannerUrl : undefined),
     bio: String(data.bio || '').slice(0, MAX_BIO_LENGTH),
     status,
     currentGame: String(data.currentGame || '').slice(0, 80),
@@ -643,7 +652,9 @@ export async function syncMyPublicProfile(params: {
           updatePayload.lastNameChangeAt = serverTimestamp();
         }
       }
-      if (photoUrl) updatePayload.photoUrl = photoUrl;
+      if (photoUrl && typeof existingData.photoUrl !== 'string') {
+        updatePayload.photoUrl = photoUrl;
+      }
       if ('maskedEmail' in existingData) {
         updatePayload.maskedEmail = deleteField();
       }
@@ -651,7 +662,7 @@ export async function syncMyPublicProfile(params: {
       result = mapPublicProfile(uid, {
         ...existingData,
         accountName: typeof updatePayload.accountName === 'string' ? updatePayload.accountName : previousName || cleanName,
-        photoUrl: photoUrl || existingData.photoUrl,
+        photoUrl: typeof existingData.photoUrl === 'string' ? existingData.photoUrl : photoUrl,
         status,
         currentGame: cleanGame,
       });
@@ -691,6 +702,63 @@ export async function syncMyPublicProfile(params: {
   return result;
 }
 
+export async function saveProfileAppearance(params: {
+  user: User;
+  photoUrl?: string;
+  bannerUrl?: string;
+}): Promise<boolean> {
+  const { user, photoUrl, bannerUrl } = params;
+  const uid = user.uid;
+  const activeDatabase = getActiveDb();
+  const profileRef = doc(activeDatabase, 'profiles', uid);
+  const profileUpdates: Record<string, unknown> = {};
+  let hasChanges = false;
+
+  if (photoUrl !== undefined) {
+    const cleanPhoto = photoUrl === '' ? '' : sanitizeCloudProfileMedia(photoUrl, CLOUD_AVATAR_MAX_CHARS);
+    if (photoUrl !== '' && !cleanPhoto) return false;
+    profileUpdates.photoUrl = cleanPhoto;
+    hasChanges = true;
+  }
+
+  if (bannerUrl !== undefined) {
+    const cleanBanner = bannerUrl === '' ? '' : sanitizeCloudProfileMedia(bannerUrl, CLOUD_BANNER_MAX_CHARS);
+    if (bannerUrl !== '' && !cleanBanner) return false;
+    profileUpdates.bannerUrl = cleanBanner;
+    hasChanges = true;
+  }
+
+  if (!hasChanges) return false;
+
+  try {
+    const snap = await getDoc(profileRef);
+    if (!snap.exists()) return false;
+    await updateDoc(profileRef, {
+      ...profileUpdates,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `profiles/${uid}`);
+  }
+
+  if (photoUrl !== undefined) {
+    try {
+      const userRef = doc(activeDatabase, 'users', uid);
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        await updateDoc(userRef, {
+          photoUrl: profileUpdates.photoUrl,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // non-fatal mirror update on private profile
+    }
+  }
+
+  return true;
+}
+
 export async function saveUserProfile(params: {
   user: User;
   accountName: string;
@@ -703,7 +771,8 @@ export async function saveUserProfile(params: {
   if (!cleanName) {
     throw new Error('Digite um nome válido para a conta.');
   }
-  const photoUrl = sanitizePhotoUrl(user.photoURL);
+  const googlePhotoUrl = sanitizePhotoUrl(user.photoURL);
+  let resolvedPhotoUrl = googlePhotoUrl;
   const path = `users/${uid}`;
   const ref = doc(getActiveDb(), 'users', uid);
   let lastNameChangeAtMs: number | undefined;
@@ -731,7 +800,11 @@ export async function saveUserProfile(params: {
       } else {
         lastNameChangeAtMs = existingLastMs;
       }
-      if (photoUrl) updatePayload.photoUrl = photoUrl;
+      if (typeof existingData.photoUrl === 'string') {
+        resolvedPhotoUrl = sanitizePhotoUrl(existingData.photoUrl);
+      } else if (googlePhotoUrl) {
+        updatePayload.photoUrl = googlePhotoUrl;
+      }
       await updateDoc(ref, updatePayload);
     } else {
       const createPayload: Record<string, unknown> = {
@@ -741,7 +814,7 @@ export async function saveUserProfile(params: {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (photoUrl) createPayload.photoUrl = photoUrl;
+      if (googlePhotoUrl) createPayload.photoUrl = googlePhotoUrl;
       await setDoc(ref, createPayload);
     }
   } catch (error) {
@@ -752,7 +825,7 @@ export async function saveUserProfile(params: {
   }
 
   await syncMyPublicProfile({ user, accountName: cleanName, status: 'online', currentGame: '' });
-  return { uid, email, accountName: cleanName, photoUrl, lastNameChangeAtMs };
+  return { uid, email, accountName: cleanName, photoUrl: resolvedPhotoUrl, lastNameChangeAtMs };
 }
 
 export async function updateMyPrivacy(user: User, privacy: PrivacySettings): Promise<void> {
@@ -1515,7 +1588,8 @@ export async function recordProfileView(params: {
 
   const activeDatabase = getActiveDb();
   const displayName = resolveActorDisplayName(viewerUser, viewerName);
-  const safePhoto = sanitizePhotoUrl(viewerPhotoUrl) || sanitizePhotoUrl(viewerUser.photoURL);
+  const safePhoto =
+    sanitizePhotoUrl(viewerPhotoUrl) || sanitizePhotoUrl(viewerUser.photoURL);
 
   const viewId = `${targetUid}_${viewerUser.uid}`;
   const viewRef = doc(activeDatabase, 'profileViews', viewId);
@@ -1597,7 +1671,9 @@ export async function loadProfileViews(targetUid: string): Promise<ProfileViewRe
         targetUid: String(data.targetUid || ''),
         viewerUid: String(data.viewerUid || ''),
         viewerName: String(data.viewerName || 'Player'),
-        viewerPhotoUrl: data.viewerPhotoUrl ? String(data.viewerPhotoUrl) : undefined,
+        viewerPhotoUrl: sanitizePhotoUrl(
+          typeof data.viewerPhotoUrl === 'string' ? data.viewerPhotoUrl : undefined
+        ),
         viewedAtMs: readTimestampMs(data.viewedAt),
       });
     });

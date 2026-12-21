@@ -6,9 +6,28 @@ interface AboutScreenProps {
   open: boolean;
   onClose: () => void;
   aboutRef: React.RefObject<HTMLDivElement | null>;
+  onUnlockSecretTutorial?: () => void;
 }
 
-export const AboutScreen: React.FC<AboutScreenProps> = ({ open, onClose, aboutRef }) => {
+export const AboutScreen: React.FC<AboutScreenProps> = ({
+  open,
+  onClose,
+  aboutRef,
+  onUnlockSecretTutorial,
+}) => {
+  const secretTapRef = React.useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+
+  const handleSecretTap = () => {
+    const now = Date.now();
+    const prev = secretTapRef.current;
+    const count = now - prev.lastAt > 2500 ? 1 : prev.count + 1;
+    secretTapRef.current = { count, lastAt: now };
+    if (count >= 7) {
+      secretTapRef.current = { count: 0, lastAt: 0 };
+      onUnlockSecretTutorial?.();
+    }
+  };
+
   return (
     <div id="about" ref={aboutRef} className={`lay ps4-about-screen${open ? ' on' : ''}`}>
       <div className="ps4-panel-shell">
@@ -32,7 +51,13 @@ export const AboutScreen: React.FC<AboutScreenProps> = ({ open, onClose, aboutRe
 
         <div className="about-wrap">
           <div className="about-hero">
-            <div className="about-lg">PS</div>
+            <div
+              className="about-lg"
+              onClick={handleSecretTap}
+              role="presentation"
+            >
+              PS
+            </div>
             <div className="about-hero-text">
               <h2>PLAYER STARTER</h2>
               <p>

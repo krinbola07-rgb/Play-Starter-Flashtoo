@@ -13,7 +13,7 @@
   },
   "GTA/GTA San Andreas": {
     "name": "GTA: San Andreas",
-    "desc": "Port 3D de Los Santos com campanha (webandreas) e modo online (SA-MP). Abre em aba própria para liberar memória 3D e controles touch completos.",
+    "desc": "Port 3D de Los Santos com campanha (webandreas) e modo online (SA-MP) rodando direto no site, sem abrir outra aba.",
     "c1": "#d98c24",
     "c2": "#172116"
   },
@@ -62,8 +62,8 @@
   "Silent Hill Origins": {
     "name": "Silent Hill: Origins",
     "desc": "Clássico de terror e sobrevivência com dois analógicos virtuais e botões PlayStation (△ ○ □ ✕) na tela.",
-    "c1": "#8f2428",
-    "c2": "#14090b",
+    "c1": "#dfe4ea",
+    "c2": "#838d99",
     "url": "https://silenthillorigins.zeliaopen.space/"
   },
   "Cave Story": {

@@ -45,6 +45,28 @@ export function sanitizePhotoUrl(raw: string | null | undefined): string {
   }
 }
 
+export const CLOUD_AVATAR_MAX_CHARS = 65_000;
+export const CLOUD_BANNER_MAX_CHARS = 120_000;
+const SAFE_PRESET_REF_RE = /^preset:[a-zA-Z0-9._-]+$/;
+const SAFE_CLOUD_DATA_IMAGE_RE = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+export function sanitizeCloudProfileMedia(
+  raw: string | null | undefined,
+  maxDataUrlChars: number = CLOUD_BANNER_MAX_CHARS,
+): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (SAFE_PRESET_REF_RE.test(trimmed) && trimmed.length <= 128) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('data:')) {
+    if (trimmed.length > maxDataUrlChars) return '';
+    return SAFE_CLOUD_DATA_IMAGE_RE.test(trimmed) ? trimmed : '';
+  }
+  return sanitizePhotoUrl(trimmed);
+}
+
 export interface NameCooldownState {
   allowed: boolean;
   remainingMs: number;

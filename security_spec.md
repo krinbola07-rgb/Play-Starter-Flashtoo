@@ -20,7 +20,7 @@
 2. `get` requires an email-verified signed-in user (`isVerified()`) and either owner access or `isPublic == true`. `list` and `delete` are `false` to prevent scraping all users.
 3. On `create`, `uid == userId == request.auth.uid`, `followersCount == 0`, `followingCount == 0`, `bio.size() <= 180`, `status in ['online', 'playing', 'offline']`, `currentGame.size() <= 80`, and `createdAt == updatedAt == request.time`.
 4. On `update`:
-   - Owner may update `accountName`, `maskedEmail`, `photoUrl`, `bio` (max 180 chars, no external `http(s)://`, `www.`, `discord.gg`, or `t.me/` links), `status`, `currentGame`, `isPublic`, `followingCount` (delta `<= 1`), and `updatedAt`.
+   - Owner may update `accountName`, `maskedEmail`, `photoUrl` (https, canonical `preset:<id>`, empty `''`, or compact raster data URI `<= 65000` chars), `bannerUrl` (https, canonical `preset:<id>`, empty `''`, or compact raster data URI `<= 120000` chars), `bio` (max 180 chars, no external `http(s)://`, `www.`, `discord.gg`, or `t.me/` links), `status`, `currentGame`, `isPublic`, `followingCount` (delta `<= 1`), and `updatedAt`.
    - Another verified user may ONLY update `followersCount` (`+/- 1`) and `updatedAt` in the same atomic batch where their `/follows/{callerUid}_{userId}` edge is created or deleted (`existsAfter` / `!existsAfter`).
 
 ### `/emailLookup/{emailHash}` (Exact-Email Friend Lookup)

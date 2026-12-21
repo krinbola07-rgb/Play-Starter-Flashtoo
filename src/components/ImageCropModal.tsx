@@ -27,20 +27,20 @@ const CROP_CONFIG: Record<
   avatar: {
     title: 'Recortar foto de perfil',
     subtitle: 'Arraste a imagem, use o zoom ou as setas do teclado para enquadrar.',
-    sizeLabel: '256 × 256 px',
+    sizeLabel: '224 × 224 px',
     aspect: 1,
-    outW: 256,
-    outH: 256,
-    maxBytes: 180_000,
+    outW: 224,
+    outH: 224,
+    maxBytes: 56_000,
   },
   banner: {
     title: 'Recortar banner do perfil',
     subtitle: 'Arraste e ajuste o zoom para escolher a faixa exibida no topo.',
-    sizeLabel: '1280 × 400 px',
+    sizeLabel: '768 × 240 px',
     aspect: 16 / 5,
-    outW: 1280,
-    outH: 400,
-    maxBytes: 420_000,
+    outW: 768,
+    outH: 240,
+    maxBytes: 108_000,
   },
 };
 
@@ -275,11 +275,21 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
       );
 
       let out = canvas.toDataURL('image/jpeg', 0.84);
-      if (out.length > cfg.maxBytes) {
-        out = canvas.toDataURL('image/jpeg', 0.68);
+      for (const quality of [0.74, 0.62, 0.5, 0.42]) {
+        if (out.length <= cfg.maxBytes) break;
+        out = canvas.toDataURL('image/jpeg', quality);
       }
       if (out.length > cfg.maxBytes) {
-        out = canvas.toDataURL('image/jpeg', 0.54);
+        const smallCanvas = document.createElement('canvas');
+        smallCanvas.width = Math.max(96, Math.round(cfg.outW * 0.72));
+        smallCanvas.height = Math.max(96, Math.round(cfg.outH * 0.72));
+        const sctx = smallCanvas.getContext('2d');
+        if (sctx) {
+          sctx.fillStyle = '#071a42';
+          sctx.fillRect(0, 0, smallCanvas.width, smallCanvas.height);
+          sctx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+          out = smallCanvas.toDataURL('image/jpeg', 0.72);
+        }
       }
       onApply(out);
     } catch {

@@ -58,7 +58,7 @@ import {
   canUsersChat,
   type GuestFriendEntry,
 } from '../lib/guestProfile';
-import { sanitizeCssImageUrl, sanitizePhotoUrl } from '../lib/securityHelpers';
+import { sanitizeCssImageUrl } from '../lib/securityHelpers';
 import {
   type CustomPresence,
   type CustomPresenceMode,
@@ -72,10 +72,18 @@ import {
   PRESENCE_MODES,
   PROFILE_ACCENTS,
 } from '../lib/playerData';
+import {
+  isPresetSelected,
+  type ProfileGalleryTab,
+  resolveProfileMediaUrl,
+  toCloudStorableMedia,
+} from '../lib/profileGallery';
+import { SAGA_AVATAR_PRESETS, SAGA_BANNER_PRESETS } from '../lib/profileGalleryAssets';
 import { playOkSound, unlockAudio } from '../lib/psAudio';
 import { formatRelativeTimePt } from '../lib/socialHelpers';
 import type { GameEntry } from '../types/ps';
 import type { ProfileNavigationIntent } from './NewsScreen';
+import { ProfileGalleryModal } from './ProfileGalleryModal';
 
 type ProfileSection =
   | 'overview'
@@ -107,6 +115,8 @@ interface ProfileScreenProps {
   onRemoveAvatar: () => void;
   onPickBanner: () => void;
   onRemoveBanner: () => void;
+  onSelectPresetAvatar?: (url: string, label: string) => void;
+  onSelectPresetBanner?: (url: string, label: string) => void;
   onChangePresence: (next: CustomPresence) => void;
   onChangeProfileAccent: (accentId: string) => void;
   onLaunchGame: (game: GameEntry) => void;
@@ -155,6 +165,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onRemoveAvatar,
   onPickBanner,
   onRemoveBanner,
+  onSelectPresetAvatar,
+  onSelectPresetBanner,
   onChangePresence,
   onChangeProfileAccent,
   onLaunchGame,
@@ -166,6 +178,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [noteDraft, setNoteDraft] = useState(customPresence.note);
   const [editingLook, setEditingLook] = useState(false);
+  const [galleryState, setGalleryState] = useState<{ open: boolean; tab: ProfileGalleryTab }>({
+    open: false,
+    tab: 'avatars',
+  });
   const [guestSection, setGuestSection] = useState<'overview' | 'friends' | 'add'>(
     'overview'
   );
@@ -490,10 +506,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setSelectedLoading(true);
       try {
         if (authUser && person.uid !== authUser.uid) {
+          const viewerCloudAvatar =
+            toCloudStorableMedia(localAvatar, 'avatar', SAGA_AVATAR_PRESETS, games) ||
+            social?.myProfile.photoUrl ||
+            authUser.photoURL ||
+            undefined;
           void recordProfileView({
             viewerUser: authUser,
             viewerName: playerName,
-            viewerPhotoUrl: authUser.photoURL || undefined,
+            viewerPhotoUrl: viewerCloudAvatar,
             targetUid: person.uid,
           }).catch(() => {});
         }
@@ -665,7 +686,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   };
 
   const myProfile: PublicProfileRecord | null = social?.myProfile || null;
-  const myAvatarUrl = localAvatar || authUser?.photoURL || myProfile?.photoUrl || '';
+  const allSagaPresets = React.useMemo(
+    () => [...SAGA_AVATAR_PRESETS, ...SAGA_BANNER_PRESETS],
+    [],
+  );
+  const resolveMedia = useCallback(
+    (raw?: string | null) => resolveProfileMediaUrl(raw, allSagaPresets, games),
+    [allSagaPresets, games],
+  );
+  const myAvatarUrl = localAvatar || myProfile?.photoUrl || authUser?.photoURL || '';
+  const effectiveLocalBanner = localBanner || myProfile?.bannerUrl || '';
   const myName = myProfile?.accountName || playerName || 'Player';
   const liveStatus = currentStatus || myProfile?.status || 'online';
   const liveGame = currentGame || myProfile?.currentGame || '';
@@ -702,7 +732,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onClick={() => void handleInspectPerson(person)}
         >
           {(() => {
-            const safePersonPhoto = sanitizePhotoUrl(person.photoUrl);
+            const safePersonPhoto = resolveMedia(person.photoUrl);
             return (
               <div
                 className="ps4p-row-av"
@@ -846,7 +876,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onClick={() => void handleInspectPerson(person)}
         >
           {(() => {
-            const safeReqPhoto = sanitizePhotoUrl(person.photoUrl);
+            const safeReqPhoto = resolveMedia(person.photoUrl);
             return (
               <div
                 className="ps4p-row-av"
@@ -979,21 +1009,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     );
   };
 
-  const safeLocalBanner = sanitizeCssImageUrl(localBanner);
-  const safeLocalAvatar = sanitizeCssImageUrl(localAvatar);
-  const safeMyAvatarUrl = sanitizeCssImageUrl(myAvatarUrl);
+  const safeLocalBanner = resolveMedia(effectiveLocalBanner);
+  const safeLocalAvatar = resolveMedia(localAvatar);
+  const safeMyAvatarUrl = resolveMedia(myAvatarUrl);
 
-  const bannerBg = (
+  const renderBannerBox = (safeBannerUrl: string) => (
     <div
-      className={`ps4p-banner${safeLocalBanner ? ' has-img' : ''}`}
-      style={
-        safeLocalBanner ? { backgroundImage: `url("${safeLocalBanner}")` } : undefined
-      }
-      aria-label={safeLocalBanner ? 'Banner do perfil' : undefined}
+      className={`ps4p-banner${safeBannerUrl ? ' has-img' : ''}`}
+      style={safeBannerUrl ? { backgroundImage: `url("${safeBannerUrl}")` } : undefined}
+      aria-label={safeBannerUrl ? 'Banner do perfil' : undefined}
     >
       <div className="ps4p-banner-scrim" />
     </div>
   );
+
+  const bannerBg = renderBannerBox(safeLocalBanner);
 
   const renderCustomizationBlock = () => (
     <section className="ps4p-section ps4p-custom-box">
@@ -1074,8 +1104,88 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
           </div>
 
+          <div className="ps4p-saga-strip">
+            <div className="ps4p-saga-head">
+              <span className="ps4p-look-label">
+                <Camera className="ps4p-ico-sm" aria-hidden="true" />
+                Fotos de perfil · Sagas
+              </span>
+              <button
+                type="button"
+                className="ps4p-link-btn"
+                onClick={() => setGalleryState({ open: true, tab: 'avatars' })}
+              >
+                Ver todas
+              </button>
+            </div>
+            <div className="ps4p-saga-avatars">
+              {SAGA_AVATAR_PRESETS.map((item) => {
+                const selected = isPresetSelected(localAvatar, item, SAGA_AVATAR_PRESETS, games);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`ps4p-saga-thumb avatar${selected ? ' on' : ''}`}
+                    aria-pressed={selected}
+                    aria-label={`Usar foto ${item.label}`}
+                    onClick={() => {
+                      unlockAudio();
+                      playOkSound();
+                      onSelectPresetAvatar?.(item.url, item.label);
+                    }}
+                  >
+                    <img src={item.url} alt={item.label} referrerPolicy="no-referrer" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="ps4p-saga-strip">
+            <div className="ps4p-saga-head">
+              <span className="ps4p-look-label">
+                <ImageIcon className="ps4p-ico-sm" aria-hidden="true" />
+                Banners · Sagas
+              </span>
+              <button
+                type="button"
+                className="ps4p-link-btn"
+                onClick={() => setGalleryState({ open: true, tab: 'banners' })}
+              >
+                Ver todos
+              </button>
+            </div>
+            <div className="ps4p-saga-banners">
+              {SAGA_BANNER_PRESETS.map((item) => {
+                const selected = isPresetSelected(localBanner, item, SAGA_BANNER_PRESETS, games);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`ps4p-saga-thumb banner${selected ? ' on' : ''}`}
+                    aria-pressed={selected}
+                    aria-label={`Usar banner ${item.label}`}
+                    onClick={() => {
+                      unlockAudio();
+                      playOkSound();
+                      onSelectPresetBanner?.(item.url, item.label);
+                    }}
+                  >
+                    <img src={item.url} alt={item.label} referrerPolicy="no-referrer" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="ps4p-look-actions">
-            <button type="button" className="ps4p-btn ps4-cmd sm" onClick={onPickBanner}>
+            <button
+              type="button"
+              className="ps4p-btn ps4-cmd sm"
+              onClick={() => setGalleryState({ open: true, tab: 'banners' })}
+            >
               <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localBanner ? 'Trocar banner' : 'Escolher banner'}</span>
             </button>
@@ -1085,7 +1195,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <span>Remover banner</span>
               </button>
             )}
-            <button type="button" className="ps4p-btn ps4-cmd sm" onClick={onPickAvatar}>
+            <button
+              type="button"
+              className="ps4p-btn ps4-cmd sm"
+              onClick={() => setGalleryState({ open: true, tab: 'avatars' })}
+            >
               <Camera className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localAvatar ? 'Trocar foto' : 'Escolher foto'}</span>
             </button>
@@ -1291,7 +1405,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <button
                 type="button"
                 className="ps4p-btn ps4-cmd"
-                onClick={onPickAvatar}
+                onClick={() => setGalleryState({ open: true, tab: 'avatars' })}
               >
                 <Camera className="ps4p-ico-btn" aria-hidden="true" />
                 <span>{localAvatar ? 'Trocar foto' : 'Foto de perfil'}</span>
@@ -1299,7 +1413,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <button
                 type="button"
                 className="ps4p-btn ps4-cmd"
-                onClick={onPickBanner}
+                onClick={() => setGalleryState({ open: true, tab: 'banners' })}
               >
                 <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
                 <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
@@ -1594,6 +1708,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </main>
           </div>
         </div>
+        <ProfileGalleryModal
+          open={galleryState.open}
+          initialTab={galleryState.tab}
+          currentAvatar={localAvatar}
+          currentBanner={localBanner}
+          games={games}
+          onSelectAvatar={(url, label) => onSelectPresetAvatar?.(url, label)}
+          onSelectBanner={(url, label) => onSelectPresetBanner?.(url, label)}
+          onUploadAvatar={onPickAvatar}
+          onUploadBanner={onPickBanner}
+          onRemoveAvatar={onRemoveAvatar}
+          onRemoveBanner={onRemoveBanner}
+          onClose={() => setGalleryState((prev) => ({ ...prev, open: false }))}
+        />
       </div>
     );
   }
@@ -1624,7 +1752,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               <div className={`ps4p-chat-av-wrap st-${chatFriend.status}`}>
                 {(() => {
-                  const safeChatPhoto = sanitizePhotoUrl(chatFriend.photoUrl);
+                  const safeChatPhoto = resolveMedia(chatFriend.photoUrl);
                   return (
                     <div
                       className="ps4p-chat-av"
@@ -1695,7 +1823,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     className={`ps4p-msg${mine ? ' mine' : ' peer'}${showAvatar ? ' with-av' : ''}`}
                   >
                     {!mine && (() => {
-                      const safeChatMsgPhoto = sanitizePhotoUrl(chatFriend.photoUrl);
+                      const safeChatMsgPhoto = resolveMedia(chatFriend.photoUrl);
                       return (
                         <div
                           className={`ps4p-msg-av${showAvatar ? '' : ' ghost'}`}
@@ -1757,11 +1885,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   // Friend / player profile inspection state (NO email displayed)
   if (selectedPerson) {
+    const safeSelectedBanner = resolveMedia(selectedPerson.bannerUrl);
     return (
       <div id="profile" ref={profileRef} className={open ? 'lay on' : 'lay'}>
         <div className="ps4p-scroll">
           <header className="ps4p-header">
-            {bannerBg}
+            {renderBannerBox(safeSelectedBanner)}
 
             <div className="ps4p-topbar">
               <button
@@ -1779,7 +1908,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
             <div className="ps4p-hero">
             {(() => {
-              const safeSelectedPhoto = sanitizePhotoUrl(selectedPerson.photoUrl);
+              const safeSelectedPhoto = resolveMedia(selectedPerson.photoUrl);
               return (
                 <div
                   className="ps4p-avatar"
@@ -2127,7 +2256,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               className="ps4p-btn ps4-cmd"
-              onClick={onPickAvatar}
+              onClick={() => setGalleryState({ open: true, tab: 'avatars' })}
             >
               <Camera className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localAvatar ? 'Trocar foto' : 'Foto de perfil'}</span>
@@ -2135,7 +2264,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               className="ps4p-btn ps4-cmd"
-              onClick={onPickBanner}
+              onClick={() => setGalleryState({ open: true, tab: 'banners' })}
             >
               <ImageIcon className="ps4p-ico-btn" aria-hidden="true" />
               <span>{localBanner ? 'Trocar banner' : 'Banner'}</span>
@@ -2418,7 +2547,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   ) : (
                     <div className="ps4p-list">
                       {myViewers.slice(0, 8).map((v) => {
-                        const safeViewerPhoto = sanitizePhotoUrl(v.viewerPhotoUrl);
+                        const safeViewerPhoto = resolveMedia(v.viewerPhotoUrl);
                         return (
                         <div key={v.id} className="ps4p-row">
                           <div className="ps4p-row-main">
@@ -2578,6 +2707,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </main>
         </div>
       </div>
+      <ProfileGalleryModal
+        open={galleryState.open}
+        initialTab={galleryState.tab}
+        currentAvatar={localAvatar}
+        currentBanner={localBanner}
+        games={games}
+        onSelectAvatar={(url, label) => onSelectPresetAvatar?.(url, label)}
+        onSelectBanner={(url, label) => onSelectPresetBanner?.(url, label)}
+        onUploadAvatar={onPickAvatar}
+        onUploadBanner={onPickBanner}
+        onRemoveAvatar={onRemoveAvatar}
+        onRemoveBanner={onRemoveBanner}
+        onClose={() => setGalleryState((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };

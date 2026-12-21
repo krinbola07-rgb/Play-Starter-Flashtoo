@@ -16,6 +16,7 @@ import {
 } from './components/PsNotificationBanner';
 import { PsToast } from './components/PsToast';
 import { QuickMenu } from './components/QuickMenu';
+import { SecretTutorialModal } from './components/SecretTutorialModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StoreScreen } from './components/StoreScreen';
 import { getRectFromElement, TileRow } from './components/TileRow';
@@ -30,6 +31,7 @@ import {
   loadUserProfile,
   type PlayerStatus,
   recordGlobalGameSession,
+  saveProfileAppearance,
   saveUserProfile,
   signInWithEmailGoogle,
   signOutAccount,
@@ -106,6 +108,11 @@ import {
 } from './lib/playStoreHelpers';
 import { maskEmail } from './lib/maskEmail';
 import {
+  resolveProfileMediaUrl,
+  toCloudStorableMedia,
+} from './lib/profileGallery';
+import { SAGA_AVATAR_PRESETS, SAGA_BANNER_PRESETS } from './lib/profileGalleryAssets';
+import {
   formatNameCooldownPt,
   getNameChangeCooldownState,
   loadPrivacySettings,
@@ -113,6 +120,12 @@ import {
   sanitizeCssImageUrl,
   savePrivacySettings,
 } from './lib/securityHelpers';
+import {
+  loadUnlockedSecretThemes,
+  matchSecretKeyBuffer,
+  SECRET_THEME_HYPERCAM_ID,
+  unlockSecretTheme,
+} from './lib/secretTutorialEasterEgg';
 import {
   formatBadgeCount,
   buildNotificationVersionKey,
@@ -142,6 +155,7 @@ import {
   COLORS,
   DEF_SETTINGS,
   FONTS,
+  getThemesForUnlocked,
   mixWithWhite,
   readImageDataUrl,
   shadeColor,
@@ -301,7 +315,22 @@ export default function App() {
   );
 
   const [games, setGames] = useState<GameEntry[]>([]);
+  const gamesRef = useRef<GameEntry[]>([]);
+  gamesRef.current = games;
   const [gamesLoaded, setGamesLoaded] = useState(false);
+  const [unlockedSecretThemes, setUnlockedSecretThemes] = useState<string[]>(() =>
+    loadUnlockedSecretThemes(localStorage)
+  );
+  const [secretModalOpen, setSecretModalOpen] = useState(false);
+  const secretKeyBufRef = useRef<string[]>([]);
+  const allSagaPresets = useMemo(
+    () => [...SAGA_AVATAR_PRESETS, ...SAGA_BANNER_PRESETS],
+    []
+  );
+  const availableThemes = useMemo(
+    () => getThemesForUnlocked(unlockedSecretThemes),
+    [unlockedSecretThemes]
+  );
   const [sel, setSel] = useState(0);
   const [mode, setModeState] = useState<AppMode>(autostart ? 'home' : 'off');
   const [introVisible, setIntroVisible] = useState(!autostart);
@@ -506,7 +535,55 @@ export default function App() {
               accountName: profile.accountName,
               status: 'online',
               currentGame: '',
-            }).catch(() => {});
+            })
+              .then((pub) => {
+                if (!active) return;
+                const scope = getStorageScope(user.uid);
+                if (activeScopeRef.current !== scope) return;
+
+                const localAv = loadScopedAsset(localStorage, 'ps_avatar', scope);
+                const localBn = loadScopedAsset(localStorage, 'ps_banner', scope);
+                const nextPatch: { photoUrl?: string; bannerUrl?: string } = {};
+
+                if (
+                  pub.photoUrl &&
+                  (!localAv || (pub.photoUrl !== user.photoURL && pub.photoUrl !== localAv))
+                ) {
+                  setAvatar(pub.photoUrl);
+                  saveScopedAsset(localStorage, 'ps_avatar', scope, pub.photoUrl);
+                } else if (
+                  localAv &&
+                  (!pub.photoUrl || (pub.photoUrl === user.photoURL && localAv !== user.photoURL))
+                ) {
+                  const cloudAv = toCloudStorableMedia(
+                    localAv,
+                    'avatar',
+                    SAGA_AVATAR_PRESETS,
+                    gamesRef.current
+                  );
+                  if (cloudAv) nextPatch.photoUrl = cloudAv;
+                }
+
+                if (pub.bannerUrl) {
+                  if (pub.bannerUrl !== localBn) {
+                    setBanner(pub.bannerUrl);
+                    saveScopedAsset(localStorage, 'ps_banner', scope, pub.bannerUrl);
+                  }
+                } else if (localBn) {
+                  const cloudBn = toCloudStorableMedia(
+                    localBn,
+                    'banner',
+                    SAGA_BANNER_PRESETS,
+                    gamesRef.current
+                  );
+                  if (cloudBn) nextPatch.bannerUrl = cloudBn;
+                }
+
+                if (nextPatch.photoUrl !== undefined || nextPatch.bannerUrl !== undefined) {
+                  void saveProfileAppearance({ user, ...nextPatch }).catch(() => {});
+                }
+              })
+              .catch(() => {});
           } else {
             setSavedAccountName('');
             setLastNameChangeAtMs(null);
@@ -725,7 +802,7 @@ export default function App() {
   useEffect(() => {
     configureAudio(settings.sound, settings.vol);
     configureMusic(settings.music, settings.musicVol);
-    const T = THEMES[settings.theme] || THEMES[0];
+    const T = availableThemes[settings.theme] || availableThemes[0] || THEMES[0];
     const A = ACCENTS[settings.accent] || ACCENTS[0];
     const C1 = COLORS[settings.c1] || COLORS[0];
     const C2 = COLORS[settings.c2] || COLORS[1];
@@ -764,7 +841,7 @@ export default function App() {
       customFont ? customFont.familyCss : (FONTS[settings.font] || FONTS[0]).f
     );
     document.body.classList.toggle('noanim', !settings.anim);
-  }, [settings, customFont, photoTint, tileScale]);
+  }, [settings, availableThemes, customFont, photoTint, tileScale]);
 
   // Apply imported custom font via FontFace API or Google Fonts stylesheet
   useEffect(() => {
@@ -1532,7 +1609,7 @@ export default function App() {
         label: 'Cor das ondas',
         desc: 'Usada no fundo de ondas animadas.',
         type: 'choice',
-        opts: THEMES.map((t) => t.n),
+        opts: availableThemes.map((t) => t.n),
       },
       {
         k: 'c1',
@@ -1624,6 +1701,9 @@ export default function App() {
         run: () => {
           setAvatar('');
           saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, '');
+          if (authUser) {
+            void saveProfileAppearance({ user: authUser, photoUrl: '' }).catch(() => {});
+          }
           showToast('Foto de perfil removida');
         },
       },
@@ -1643,6 +1723,9 @@ export default function App() {
         run: () => {
           setBanner('');
           saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, '');
+          if (authUser) {
+            void saveProfileAppearance({ user: authUser, bannerUrl: '' }).catch(() => {});
+          }
           showToast('Banner removido');
         },
       },
@@ -1688,7 +1771,7 @@ export default function App() {
         },
       },
     ],
-    [photo, avatar, banner, customFont, profileAccent, showToast, updateSettings]
+    [authUser, availableThemes, photo, avatar, banner, customFont, profileAccent, showToast, updateSettings]
   );
 
   const currentPanelItems =
@@ -2624,24 +2707,31 @@ export default function App() {
     }
   }, [applyAccountScope, authUser]);
 
+  const resolvedAvatar = useMemo(
+    () => resolveProfileMediaUrl(avatar, allSagaPresets, games) || authUser?.photoURL || '',
+    [allSagaPresets, authUser?.photoURL, avatar, games]
+  );
+
   const accountAvatars = useMemo(() => {
     const map: Record<string, string> = {};
     savedAccounts.forEach((slot) => {
-      map[slot.uid] =
+      const raw =
         authUser?.uid === slot.uid
           ? avatar
           : loadScopedAsset(localStorage, 'ps_avatar', getStorageScope(slot.uid));
+      map[slot.uid] =
+        resolveProfileMediaUrl(raw, allSagaPresets, games) ||
+        resolveProfileMediaUrl(slot.photoUrl, allSagaPresets, games);
     });
     return map;
-  }, [authUser?.uid, avatar, savedAccounts]);
+  }, [allSagaPresets, authUser?.uid, avatar, games, savedAccounts]);
 
-  const guestAvatar = useMemo(
-    () =>
-      !authUser
-        ? avatar
-        : loadScopedAsset(localStorage, 'ps_avatar', getStorageScope(null)),
-    [authUser, avatar]
-  );
+  const guestAvatar = useMemo(() => {
+    const raw = !authUser
+      ? avatar
+      : loadScopedAsset(localStorage, 'ps_avatar', getStorageScope(null));
+    return resolveProfileMediaUrl(raw, allSagaPresets, games);
+  }, [allSagaPresets, authUser, avatar, games]);
 
   const pressAction = useCallback(
     (a: ControllerAction) => {
@@ -2649,7 +2739,7 @@ export default function App() {
         startApp();
         return;
       }
-      if (mode === 'busy' || editing) return;
+      if (mode === 'busy' || editing || secretModalOpen) return;
       unlockAudio();
 
       if (mode === 'home') {
@@ -2802,6 +2892,25 @@ export default function App() {
         }
         return;
       }
+      if (
+        modeRef.current === 'home' ||
+        modeRef.current === 'about' ||
+        modeRef.current === 'menu'
+      ) {
+        const res = matchSecretKeyBuffer(secretKeyBufRef.current, e.key);
+        secretKeyBufRef.current = res.nextBuffer;
+        if (res.matched) {
+          e.preventDefault();
+          if (modeRef.current === 'menu') {
+            setMenuOpen(false);
+            setMode('home');
+          }
+          unlockAudio();
+          playNotifySound();
+          setSecretModalOpen(true);
+          return;
+        }
+      }
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const action = KEY_MAP[k];
       if (action) {
@@ -2921,6 +3030,7 @@ export default function App() {
           settings={settings}
           photo={photo}
           selectedItem={introVisible ? undefined : items[sel]}
+          themes={availableThemes}
           paused={
             playOpen ||
             webOpen ||
@@ -2930,6 +3040,7 @@ export default function App() {
             libraryOpen ||
             folderOpen ||
             storeOpen ||
+            secretModalOpen ||
             Boolean(activePanel) ||
             (!introVisible && Boolean(items[sel]?.game && settings.gamebg))
           }
@@ -2942,7 +3053,7 @@ export default function App() {
           <TopBar
             playerName={settings.name}
             userEmail={authUser?.email || ''}
-            avatar={avatar || authUser?.photoURL || ''}
+            avatar={resolvedAvatar}
             showClock={settings.clock}
             statusColor={getPresenceMeta(customPresence.mode).color}
             statusLabel={getPresenceMeta(customPresence.mode).label}
@@ -3151,6 +3262,7 @@ export default function App() {
           open={aboutOpen}
           onClose={closeAbout}
           aboutRef={aboutRef}
+          onUnlockSecretTutorial={() => setSecretModalOpen(true)}
         />
 
         <LibraryScreen
@@ -3276,13 +3388,57 @@ export default function App() {
           onRemoveAvatar={() => {
             setAvatar('');
             saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, '');
+            if (authUser) {
+              void saveProfileAppearance({ user: authUser, photoUrl: '' }).catch(() => {});
+            }
             showToast('Foto de perfil removida');
           }}
           onPickBanner={() => fbannerRef.current?.click()}
           onRemoveBanner={() => {
             setBanner('');
             saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, '');
+            if (authUser) {
+              void saveProfileAppearance({ user: authUser, bannerUrl: '' }).catch(() => {});
+            }
             showToast('Banner removido');
+          }}
+          onSelectPresetAvatar={(url, label) => {
+            const storable =
+              toCloudStorableMedia(url, 'avatar', SAGA_AVATAR_PRESETS, games) || url;
+            setAvatar(storable);
+            saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, storable);
+            if (authUser) {
+              void saveProfileAppearance({ user: authUser, photoUrl: storable }).catch(() => {});
+            }
+            showPsBanner(
+              {
+                kind: 'info',
+                title: 'Foto de perfil aplicada',
+                body: authUser
+                  ? `${label} salva nesta conta e visível para outros`
+                  : `${label} salva nesta conta`,
+              },
+              { silent: true, durationMs: 2600 }
+            );
+          }}
+          onSelectPresetBanner={(url, label) => {
+            const storable =
+              toCloudStorableMedia(url, 'banner', SAGA_BANNER_PRESETS, games) || url;
+            setBanner(storable);
+            saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, storable);
+            if (authUser) {
+              void saveProfileAppearance({ user: authUser, bannerUrl: storable }).catch(() => {});
+            }
+            showPsBanner(
+              {
+                kind: 'info',
+                title: 'Banner aplicado',
+                body: authUser
+                  ? `${label} salvo na nuvem para outros verem`
+                  : `${label} salvo no topo do perfil`,
+              },
+              { silent: true, durationMs: 2600 }
+            );
           }}
           onChangePresence={(next) => {
             setCustomPresence(next);
@@ -3318,26 +3474,66 @@ export default function App() {
               setAvatar(dataUrl);
               const ok = saveScopedAsset(localStorage, 'ps_avatar', activeScopeRef.current, dataUrl);
               setCropState((s) => ({ ...s, open: false, src: '' }));
+              if (authUser) {
+                void saveProfileAppearance({ user: authUser, photoUrl: dataUrl }).catch(() => {
+                  showToast('Foto salva localmente (tamanho alto para nuvem)');
+                });
+              }
               showPsBanner({
                 kind: 'info',
                 title: 'Foto de perfil atualizada',
                 body: ok
-                  ? 'Seu novo recorte foi salvo nesta conta'
+                  ? authUser
+                    ? 'Seu novo recorte foi salvo nesta conta e na nuvem'
+                    : 'Seu novo recorte foi salvo nesta conta'
                   : 'Aplicada agora (espaço de armazenamento cheio)',
               });
             } else {
               setBanner(dataUrl);
               const ok = saveScopedAsset(localStorage, 'ps_banner', activeScopeRef.current, dataUrl);
               setCropState((s) => ({ ...s, open: false, src: '' }));
+              if (authUser) {
+                void saveProfileAppearance({ user: authUser, bannerUrl: dataUrl }).catch(() => {
+                  showToast('Banner salvo localmente (tamanho alto para nuvem)');
+                });
+              }
               showPsBanner({
                 kind: 'info',
                 title: 'Banner atualizado',
                 body: ok
-                  ? 'Sua nova capa já está no topo do perfil'
+                  ? authUser
+                    ? 'Sua nova capa foi salva no perfil e na nuvem'
+                    : 'Sua nova capa já está no topo do perfil'
                   : 'Aplicado agora (espaço de armazenamento cheio)',
               });
             }
           }}
+        />
+
+        <SecretTutorialModal
+          open={secretModalOpen}
+          alreadyUnlocked={unlockedSecretThemes.includes(SECRET_THEME_HYPERCAM_ID)}
+          onUnlockTheme={(notify = true) => {
+            const res = unlockSecretTheme(localStorage, SECRET_THEME_HYPERCAM_ID);
+            setUnlockedSecretThemes(res.unlocked);
+            const nextThemes = getThemesForUnlocked(res.unlocked);
+            const hypercamIdx = nextThemes.findIndex((t) => t.secretId === SECRET_THEME_HYPERCAM_ID);
+            if (hypercamIdx >= 0) {
+              updateSettings((prev) => ({
+                ...prev,
+                bgMode: 0,
+                theme: hypercamIdx,
+              }));
+            }
+            if (notify) {
+              showPsBanner({
+                kind: 'info',
+                title: 'Tema Secreto Desbloqueado!',
+                body: 'HyperCam Dourado ★ ativado em Personalizar → Cor das ondas',
+              });
+            }
+          }}
+          onClose={() => setSecretModalOpen(false)}
         />
 
         <WebBrowser

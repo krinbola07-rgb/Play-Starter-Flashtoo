@@ -47,8 +47,8 @@ const CONTROL_PROFILES: GameControlProfile[] = [
     key: 'gta san andreas',
     mode: 'native-touch',
     modeLabel: 'Touch nativo + Gamepad',
-    summary: 'Campanha 3D (webandreas, ASSETS: STREAM) e modo online (SA-MP) com abertura em aba própria para melhor desempenho.',
-    tip: 'Na campanha, mantenha ASSETS: STREAM e toque em PLAY. No online, escolha um nome e toque em Play (convidado).',
+    summary: 'Campanha 3D (webandreas) e modo online (SA-MP) rodando direto dentro do site com seletor no topo direito.',
+    tip: 'Na campanha, mantenha ASSETS: STREAM e toque em PLAY. Use o seletor Campanha / SA-MP Online no canto direito para alternar.',
     bindings: [
       { input: 'Analógico / W A S D', action: 'Andar ou dirigir' },
       { input: 'JUMP · Espaço / Shift', action: 'Pular / freio de mão' },
